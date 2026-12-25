@@ -1,15 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getTask, answerBlocker, runTask } from "../../lib/api";
+import { getTask, answerBlocker, runTask } from "../../../lib/api";
 
-export default function TaskView({ params }: { params: { id: string } }) {
+import { use } from "react";
+
+export default function TaskView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const [task, setTask] = useState<any>(null);
   const [answer, setAnswer] = useState("");
 
   async function refresh() {
-    setTask(await getTask(params.id));
+    setTask(await getTask(id));
   }
-  useEffect(() => { refresh(); }, [params.id]);
+  useEffect(() => { refresh(); }, [id]);
 
   if (!task) return <main style={{ padding: 24 }}>Loading...</main>;
 
@@ -22,7 +25,7 @@ export default function TaskView({ params }: { params: { id: string } }) {
   }
 
   async function onResume() {
-    await runTask(params.id);
+    await runTask(id);
     await refresh();
   }
 
