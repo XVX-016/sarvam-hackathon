@@ -11,7 +11,7 @@ The local task intake, recovery, approval and verified export workflow is availa
 See the plan document. Backend: FastAPI + SQLite. Frontend: Next.js.
 
 ## Setup
-Copy `.env.example` to `.env` and fill in keys. Run backend with `uvicorn app.main:app --reload` from `backend/`.
+Install backend dependencies with `python -m pip install -r backend/requirements.txt`.
 
 ## Local workflow demo
 
@@ -23,7 +23,7 @@ python -m uvicorn app.main:app --app-dir backend
 
 Open http://127.0.0.1:8000 and choose **Load internship example**. Start the task, add the missing details, review the draft and approve the verified local export. The built-in workspace serves the workflow while the Next.js scaffold remains available for frontend development.
 
-Set `SARVAM_API_KEY` in the server environment for live mode. Set `UNSTUCK_DATA_DIR` to choose where task records and exports are stored. Use synthetic input and keep this unauthenticated workspace on localhost.
+Set `SARVAM_API_KEY` in the server environment for live mode, or copy `.env.example` to `.env`, populate the key and add `--env-file .env` to the Uvicorn command. Set `UNSTUCK_DATA_DIR` to choose where task records and exports are stored. Use synthetic input and keep this unauthenticated workspace on localhost.
 
 ```sh
 cd backend

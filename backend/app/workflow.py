@@ -46,6 +46,15 @@ def validate_plan(payload):
     return plan.model_dump()
 
 
+def service_error(operation: str, error: Exception) -> HTTPException:
+    status = getattr(error, "status_code", None)
+    if status == 429:
+        return HTTPException(429, "Sarvam rate limit reached. Try again later.")
+    if status == 503:
+        return HTTPException(503, "Sarvam is temporarily unavailable. Try again later.")
+    return HTTPException(502, f"{operation} failed ({type(error).__name__}).")
+
+
 @APP.get("/")
 def index(): return FileResponse(BASE/"static"/"index.html")
 
@@ -62,6 +71,8 @@ def create(task:TaskInput):
         raise HTTPException(422, "Enter a task")
     if task.language not in sarvam.LANGUAGES or task.mode not in ("demo","live"):
         raise HTTPException(400,"Unsupported language or mode")
+    if task.mode == "live" and not os.getenv("SARVAM_API_KEY"):
+        raise HTTPException(503, "Live mode requires SARVAM_API_KEY.")
     try:
         if task.mode=="live":
             b=sarvam.blocker(task.text)
@@ -78,7 +89,8 @@ def create(task:TaskInput):
             }
         now = datetime.now(timezone.utc).isoformat()
         return put({"created_at":now,"updated_at":now,"history":[],"id":str(uuid.uuid4()),"mode":task.mode,"language":task.language,"input":task.text,"blocker":b,"plan":p,"status":"blocked" if p["missing"] else "awaiting_approval"})
-    except Exception as e: raise HTTPException(502,f"Planning failed ({type(e).__name__}). Verify API credentials and model access.")
+    except Exception as e:
+        raise service_error("Planning", e) from e
 
 @APP.post("/api/tasks/{task_id}/approve")
 def approve(task_id:str, approval:Approval):
@@ -148,7 +160,7 @@ def resume(task_id:str, details:TaskInput):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(502, f"Resume failed ({type(e).__name__})")
+        raise service_error("Resume", e) from e
 
 @APP.get("/api/tasks/{task_id}/artifact")
 def artifact(task_id:str):
@@ -199,7 +211,7 @@ async def doc(file: UploadFile = File(...)):
         text = await run_in_threadpool(sarvam.document, filename, data, file.content_type)
         return {"text": text}
     except Exception as e:
-        raise HTTPException(502, f"Document ingestion failed ({type(e).__name__})")
+        raise service_error("Document ingestion", e) from e
 
 
 @APP.post("/api/ingest/voice")
@@ -217,7 +229,7 @@ async def voice(file: UploadFile = File(...)):
     try:
         return {"text": await run_in_threadpool(sarvam.transcribe, filename, data)}
     except Exception as e:
-        raise HTTPException(502, f"Voice ingestion failed ({type(e).__name__})")
+        raise service_error("Voice ingestion", e) from e
 
 
 @APP.post("/api/tasks/{task_id}/speak")
@@ -227,4 +239,5 @@ def speak(task_id:str):
     try:
         summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]
         return {"audio":sarvam.speak(summary,task["language"])}
-    except Exception as e:raise HTTPException(502,f"Voice summary failed ({type(e).__name__})")
+    except Exception as e:
+        raise service_error("Voice summary", e) from e

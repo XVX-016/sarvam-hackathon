@@ -47,3 +47,8 @@
 - The Hindi, Telugu and Kannada transcript-to-105B checks produced schema-valid plans with their requested scripts. Tamil and Malayalam initially missed the script check. Both passed a follow-up text-to-plan check after the prompt explicitly requested native script in each user-facing field.
 - The seven 105B requests for these checks reported 2,123 tokens in total. Account credits and human review of transcript quality are pending.
 - Six local tests passed after the prompt change. GitHub reports zero refs and the signed-in account has read access only. PR publication requires an initialized base branch.
+
+## Draft readiness
+
+- Verified seven workflow tests through the integrated FastAPI entry point, including missing credentials, provider throttling, and temporary unavailability.
+- Updated setup instructions for the backend dependencies and optional Uvicorn environment file.

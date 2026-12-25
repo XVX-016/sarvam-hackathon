@@ -1,4 +1,4 @@
-import os,tempfile,unittest
+﻿import os,tempfile,unittest
 from pathlib import Path
 temp=tempfile.TemporaryDirectory()
 os.environ["UNSTUCK_DATA_DIR"]=temp.name
@@ -53,7 +53,8 @@ class Tests(unittest.TestCase):
         client = TestClient(APP)
         draft = {"title": "Application", "steps": ["Review"], "draft": "",
                  "missing": ["Role requirements"]}
-        with patch("app.workflow.sarvam.blocker", return_value={"label": "missing_info", "probability": 0.8}),                 patch("app.workflow.sarvam.plan", return_value=draft) as planner:
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
+                patch("app.workflow.sarvam.blocker", return_value={"label": "missing_info", "probability": 0.8}),                 patch("app.workflow.sarvam.plan", return_value=draft) as planner:
             for language in ("hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN"):
                 with self.subTest(language=language):
                     result = client.post("/api/tasks", json={
@@ -118,3 +119,21 @@ class Tests(unittest.TestCase):
             })
             self.assertEqual(invalid.status_code, 415)
             document.assert_not_called()
+
+    def test_live_unavailability_is_actionable_and_preserves_state(self):
+        from unittest.mock import patch
+
+        client = TestClient(APP)
+        request = {"text": "Prepare application", "mode": "live"}
+        count = len(client.get("/api/tasks").json())
+        with patch.dict(os.environ, {"SARVAM_API_KEY": ""}):
+            self.assertEqual(client.post("/api/tasks", json=request).status_code, 503)
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}),                 patch("app.workflow.sarvam.blocker") as blocker:
+            for status in (429, 503):
+                error = RuntimeError("provider detail must stay private")
+                error.status_code = status
+                blocker.side_effect = error
+                result = client.post("/api/tasks", json=request)
+                self.assertEqual(result.status_code, status)
+                self.assertNotIn("provider detail", result.text)
+        self.assertEqual(len(client.get("/api/tasks").json()), count)
