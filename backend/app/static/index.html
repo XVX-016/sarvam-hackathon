@@ -1,27 +1,70 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Unstuck</title><style>
-:root{font-family:system-ui,sans-serif;color:#141414;background:#f6f6f4}*{box-sizing:border-box}body{max-width:1200px;margin:0 auto;padding:28px}header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #222;padding-bottom:12px}h1{font-size:44px;letter-spacing:-3px;margin:0}h2{font-size:20px;margin:0 0 15px}main{display:grid;grid-template-columns:240px 1fr;gap:26px;margin-top:25px}section,aside{background:#fff;border:1px solid #aaa;padding:20px}aside{align-self:start}textarea,select,button,input{font:inherit}textarea{width:100%;min-height:120px;padding:12px;border:1px solid #aaa;resize:vertical}button{border:1px solid #222;background:#fff;padding:10px 14px;cursor:pointer}button.primary{background:#111;color:#fff}button:disabled{opacity:.5}label{display:inline-flex;gap:5px;align-items:center;margin:8px 8px 8px 0}#tasklist button{width:100%;text-align:left;margin:5px 0}#result{margin-top:16px}small,p{line-height:1.5;color:#555}.error{color:#a11}pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:600}#details{margin:12px 0}a{color:#111}audio{width:100%}@media(max-width:700px){body{padding:12px}main{grid-template-columns:1fr}header{display:block}}
+:root {
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #171717;
+  background: #f4f4f2;
+}
+* { box-sizing: border-box; }
+body { max-width: 1180px; margin: auto; padding: clamp(16px, 4vw, 48px); }
+header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid; }
+h1 { font-size: clamp(44px, 8vw, 78px); line-height: 1; letter-spacing: -.075em; margin: 0 0 20px; }
+h2 { font-size: 1.35rem; line-height: 1.2; margin: 0 0 16px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; margin-top: 24px; align-items: start; }
+section, aside { background: white; border: 1px solid #b8b8b8; padding: clamp(16px, 3vw, 28px); min-width: 0; }
+textarea, select, button, input { font: inherit; }
+textarea { width: 100%; min-height: 116px; padding: 12px; border: 1px solid #777; resize: vertical; }
+button, select { border: 1px solid #222; background: white; padding: 8px 12px; }
+button { cursor: pointer; }
+button.primary { background: #171717; color: white; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 3px solid #666; outline-offset: 3px; }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
+label { display: grid; gap: 4px; }
+.upload { padding: 12px 0; border-bottom: 1px solid #ddd; }
+input[type=file] { max-width: 100%; }
+#tasklist button { display: block; width: 100%; text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
+#tasklist button[aria-current=true] { background: #171717; color: white; }
+#result:not(:empty) { border-top: 1px solid #b8b8b8; margin-top: 22px; padding-top: 22px; }
+.error { color: #941919; }
+pre, .receipt { white-space: pre-wrap; overflow-wrap: anywhere; }
+#status:empty { display: none; }
+a { color: inherit; } audio { display: block; width: 100%; margin-top: 12px; }
+@media (max-width: 720px) { main { grid-template-columns: minmax(0, 1fr); } header { display: block; } }
 </style></head><body><header><h1>unstuck.</h1><p>Byte_me • Hackathon prototype</p></header>
-<main><aside><h2>Your task history</h2><div id="tasklist"></div></aside><section><h2>What have you been putting off?</h2><textarea id="input" placeholder="I need to apply for an internship but don't know where to start."></textarea>
-<div><label>Language <select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option></select></label>
+<main><section><h2><label for="input">What have you been putting off?</label></h2><textarea id="input" maxlength="16000" placeholder="I need to apply for an internship but don't know where to start."></textarea>
+<div class="controls"><label>Language <select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option></select></label>
 <label>Mode <select id="mode"><option value="demo">Local demo (no AI)</option><option value="live">Live Sarvam</option></select></label></div>
-<label>Document or email <input id="doc" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.eml"></label><button id="read">Read document</button><br>
-<label>Voice note (WAV, FLAC, Ogg Opus) <input id="voice" type="file" accept=".wav,.flac,.opus,.ogg"></label><button id="transcribe">Transcribe</button><br>
+<div class="controls upload"><label>Document or email <input id="doc" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.eml"></label><button id="read">Read document</button></div>
+<div class="controls upload"><label>Voice note (WAV, FLAC, Ogg Opus) <input id="voice" type="file" accept=".wav,.flac,.opus,.ogg"></label><button id="transcribe">Transcribe</button></div>
+<div class="controls">
 <button id="example" type="button">Load internship example</button>
-<button id="start" class="primary">Start task</button><p id="status" role="status"></p><div id="result"></div></section></main>
+<button id="start" class="primary">Start task</button></div><p id="status" role="status"></p><div id="result"></div></section><aside><h2>Task history</h2><div id="tasklist"></div></aside></main>
 <script>
-const $=id=>document.getElementById(id); let active=null;
+const $=id=>document.getElementById(id); let active=null, busy=false;
 async function request(url,opt={}){const r=await fetch(url,opt);if(!r.ok){const e=await r.json().catch(()=>({detail:r.statusText}));throw Error(typeof e.detail==="string"?e.detail:JSON.stringify(e.detail))}return r.json()}
 function json(body){return {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}}
 function notice(text,error=false){$("status").textContent=text;$("status").className=error?"error":""}
 function el(tag,text,parent){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
-async function run(btn,fn){btn.disabled=true;notice("Working…");try{await fn();notice("Ready.")}catch(e){notice(e.message,true)}finally{btn.disabled=false}}
-async function reload(){const tasks=await request("/api/tasks");$("tasklist").replaceChildren();for(const task of tasks){const b=el("button",task.plan.title+" · "+task.status,$("tasklist"));b.onclick=()=>show(task)}}
-function show(task){active=task;const p=$("result");p.replaceChildren();el("h2",task.plan.title,p);el("p",(task.mode==="demo"?"LOCAL DEMO — illustrative output":"LIVE SARVAM")+" | "+task.status,p);el("p","Blocker: "+task.blocker.label+(task.blocker.probability===null?"":" (model probability "+Math.round(task.blocker.probability*100)+"%)"),p);const source=el("details","",p);el("summary","Original task and supplied details",source);el("pre",task.input,source);const list=el("ol","",p);task.plan.steps.forEach(s=>el("li",s,list));
-if(task.status==="blocked"){el("p","Missing: "+task.plan.missing.join("; "),p);const input=el("textarea","",p);input.placeholder="Provide missing information";const b=el("button","Resume task",p);b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/resume",json({text:input.value})));await reload()});return;}
-if(task.status==="done"){el("p","Verified local draft export — nothing was sent externally.",p);const a=el("a","Download draft",p);a.href="/api/tasks/"+task.id+"/artifact";el("p","SHA-256: "+task.receipt.sha256,p);if(task.mode==="live"){const b=el("button","Listen to summary",p);b.onclick=()=>run(b,async()=>{const r=await request("/api/tasks/"+task.id+"/speak",{method:"POST"});const audio=el("audio","",p);audio.controls=true;audio.src="data:audio/wav;base64,"+r.audio;});}return;}
-el("h2","Review draft",p);const draft=el("textarea","",p);draft.value=task.plan.draft;const b=el("button","Approve & export draft",p);b.className="primary";b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/approve",json({draft:draft.value})));await reload()});}
+async function run(btn,fn){if(busy)return;busy=true;btn.disabled=true;notice("Working…");try{await fn();notice("Ready.")}catch(e){notice(e.message,true)}finally{btn.disabled=false;busy=false}}
+async function reload() {
+  const tasks = await request("/api/tasks");
+  const history = $("tasklist");
+  history.replaceChildren();
+  if (!tasks.length) el("p", "Your saved tasks will appear here.", history);
+  for (const task of tasks) {
+    const button = el("button", task.plan.title + " ? " + stateLabel(task.status), history);
+    button.dataset.taskId = task.id;
+    button.setAttribute("aria-current", String(active?.id === task.id));
+    button.onclick = () => { if (!busy) show(task); };
+  }
+}
+function stateLabel(status){return {blocked:"Needs details",awaiting_approval:"Ready for review",done:"Export verified"}[status]??status}
+function show(task){active=task;for(const b of $("tasklist").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.taskId===task.id));const p=$("result");p.replaceChildren();el("h2",task.plan.title,p);el("p",(task.mode==="demo"?"LOCAL DEMO — illustrative output":"LIVE SARVAM")+" | "+stateLabel(task.status),p);el("p","Blocker: "+task.blocker.label.replaceAll("_"," ")+(task.blocker.probability===null?"":" (model probability "+Math.round(task.blocker.probability*100)+"%)"),p);const source=el("details","",p);el("summary","Original task and supplied details",source);el("pre",task.input,source);const list=el("ol","",p);task.plan.steps.forEach(s=>el("li",s,list));
+if(task.status==="blocked"){el("p","Missing: "+task.plan.missing.join("; "),p);const input=el("textarea","",p);input.setAttribute("aria-label","Missing information");input.maxLength=16000;const b=el("button","Resume task",p);b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/resume",json({text:input.value})));await reload()});return;}
+if(task.status==="done"){el("p","Verified local draft export — nothing was sent externally.",p);const a=el("a","Download draft",p);a.href="/api/tasks/"+task.id+"/artifact";el("p","SHA-256: "+task.receipt.sha256,p).className="receipt";if(task.mode==="live"){const b=el("button","Listen to summary",p);b.onclick=()=>run(b,async()=>{const r=await request("/api/tasks/"+task.id+"/speak",{method:"POST"});const audio=el("audio","",p);audio.controls=true;audio.src="data:audio/wav;base64,"+r.audio;});}return;}
+el("h2","Review draft",p);const draft=el("textarea","",p);draft.setAttribute("aria-label","Draft to approve");draft.maxLength=30000;draft.value=task.plan.draft;const b=el("button","Approve & export draft",p);b.className="primary";b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/approve",json({draft:draft.value})));await reload()});}
 $("example").onclick=()=>{$("mode").value="demo";$("lang").value="en-IN";$("input").value="I need to apply for this internship, but I keep putting it off.";$("input").focus()};
 $("start").onclick=()=>run($("start"),async()=>{show(await request("/api/tasks",json({text:$("input").value,language:$("lang").value,mode:$("mode").value})));await reload()});
-function ingest(button,id,route){$(button).onclick=()=>run($(button),async()=>{const file=$(id).files[0];if(!file)throw Error("Choose a file first");const data=new FormData();data.append("file",file);const r=await request(route,{method:"POST",body:data});$("input").value+="\n"+r.text})}
+function ingest(button,id,route){$(button).onclick=()=>run($(button),async()=>{const file=$(id).files[0];if(!file)throw Error("Choose a file first");const data=new FormData();data.append("file",file);const r=await request(route,{method:"POST",body:data});const combined=[$("input").value,r.text].filter(Boolean).join("\n");if(combined.length>16000)throw Error("Combined input exceeds 16,000 characters. Shorten the task or attachment.");$("input").value=combined;$(id).value=""})}
 ingest("read","doc","/api/ingest/document");ingest("transcribe","voice","/api/ingest/voice");reload().catch(e=>notice(e.message,true));
 </script></body></html>

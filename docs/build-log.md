@@ -52,3 +52,8 @@
 
 - Verified seven workflow tests through the integrated FastAPI entry point, including missing credentials, provider throttling, and temporary unavailability.
 - Updated setup instructions for the backend dependencies and optional Uvicorn environment file.
+
+## Workspace polish
+
+- Updated the built-in workspace typography, responsive layout, focus indicators, task status labels, and history selection. Guarded against overlapping UI actions and oversized combined input.
+- Seven FastAPI tests passed. Chromium checks at 1280 px and 390 px passed task intake, page reload, resume, draft editing, approval, and download with a matching SHA-256 receipt. Neither viewport overflowed horizontally.
