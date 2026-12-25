@@ -6,3 +6,8 @@ node_modules/
 .next/
 backend/tests/vision_sample.png
 backend/tests/bulbul_sample.wav
+
+.venv/
+backend/data/
+*.sqlite3
+*.sqlite3-*

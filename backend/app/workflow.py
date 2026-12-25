@@ -1,0 +1,230 @@
+from pathlib import Path
+import sqlite3, json, uuid, os, hashlib
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+from .sarvam import adapters as sarvam
+
+BASE=Path(__file__).resolve().parent
+DATA=Path(os.getenv("UNSTUCK_DATA_DIR",str(BASE.parent/"data")))
+DATA.mkdir(parents=True,exist_ok=True)
+APP=FastAPI(title="Unstuck | Byte_me")
+@contextmanager
+def db():
+    conn=sqlite3.connect(DATA/"tasks.sqlite3")
+    conn.row_factory=sqlite3.Row
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+        yield conn
+        conn.commit()
+    finally: conn.close()
+
+def put(task):
+    with db() as c: c.execute("INSERT OR REPLACE INTO tasks VALUES (?,?)",(task["id"],json.dumps(task,ensure_ascii=False)))
+    return task
+
+def get(task_id):
+    with db() as c: row=c.execute("SELECT body FROM tasks WHERE id=?",(task_id,)).fetchone()
+    if not row: raise HTTPException(404,"Task not found")
+    return json.loads(row["body"])
+
+class TaskInput(BaseModel):
+    text:str=Field(min_length=1,max_length=16000)
+    language:str="en-IN"
+    mode:str="demo"
+
+class Approval(BaseModel):
+    draft:str=Field(min_length=1,max_length=30000)
+
+def validate_plan(payload):
+    plan = sarvam.Plan.model_validate(payload)
+    if not plan.missing and not plan.draft.strip():
+        raise ValueError("A reviewable task needs a nonempty draft")
+    return plan.model_dump()
+
+
+@APP.get("/")
+def index(): return FileResponse(BASE/"static"/"index.html")
+
+@APP.get("/api/health")
+def health(): return {"status":"ok","live_key_configured":bool(os.getenv("SARVAM_API_KEY"))}
+
+@APP.get("/api/tasks")
+def tasks():
+    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM tasks ORDER BY rowid DESC")]
+
+@APP.post("/api/tasks")
+def create(task:TaskInput):
+    if not task.text.strip():
+        raise HTTPException(422, "Enter a task")
+    if task.language not in sarvam.LANGUAGES or task.mode not in ("demo","live"):
+        raise HTTPException(400,"Unsupported language or mode")
+    try:
+        if task.mode=="live":
+            b=sarvam.blocker(task.text)
+            p=validate_plan(sarvam.plan(task.text,b,task.language))
+        else:
+            b={"label":"unclear","probability":None}
+            p={"title":"Example task preparation","steps":["Capture the task","Identify missing details","Review a first draft","Export approved draft"],"draft":"Example first draft — not AI generated.\n\nTask: "+task.text+"\n\nPlease review and replace this text with the actual deliverable.","missing":[]}
+        if task.mode == "demo" and task.text.strip() == "I need to apply for this internship, but I keep putting it off.":
+            p = {
+                "title": "Prepare internship application",
+                "steps": ["Collect role requirements and confirmed qualifications", "Prepare application draft", "Review and export approved draft"],
+                "draft": "",
+                "missing": ["Paste the internship requirements and the qualifications you want to include."],
+            }
+        now = datetime.now(timezone.utc).isoformat()
+        return put({"created_at":now,"updated_at":now,"history":[],"id":str(uuid.uuid4()),"mode":task.mode,"language":task.language,"input":task.text,"blocker":b,"plan":p,"status":"blocked" if p["missing"] else "awaiting_approval"})
+    except Exception as e: raise HTTPException(502,f"Planning failed ({type(e).__name__}). Verify API credentials and model access.")
+
+@APP.post("/api/tasks/{task_id}/approve")
+def approve(task_id:str, approval:Approval):
+    if not approval.draft.strip():
+        raise HTTPException(422, "Enter a draft to approve")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        task = get(task_id)
+        if task["status"] == "done":
+            return task
+        if task["status"] != "awaiting_approval":
+            raise HTTPException(409, "Resolve missing details before approval")
+        path = DATA / (task_id + ".txt")
+        pending = path.with_suffix(".tmp")
+        expected = approval.draft.encode("utf-8")
+        pending.write_bytes(expected)
+        actual = pending.read_bytes()
+        if actual != expected:
+            raise HTTPException(500, "Draft verification failed")
+        pending.replace(path)
+        now = datetime.now(timezone.utc).isoformat()
+        task.update(
+            status="done", updated_at=now, approved_draft=approval.draft,
+            receipt={"type": "local_draft_export", "sha256": hashlib.sha256(actual).hexdigest(), "bytes": len(actual)},
+        )
+        task.setdefault("history", []).append({"event": "approved_export_verified", "at": now})
+        conn.execute("UPDATE tasks SET body=? WHERE id=?", (json.dumps(task, ensure_ascii=False), task_id))
+    return task
+
+@APP.post("/api/tasks/{task_id}/resume")
+def resume(task_id:str, details:TaskInput):
+    task=get(task_id)
+    if task["status"]!="blocked":raise HTTPException(409,"Only blocked tasks can resume")
+    if not details.text.strip():
+        raise HTTPException(422, "Enter the missing information")
+    try:
+        combined = task["input"] + "\nAdditional information:\n" + details.text
+        if len(combined) > 30000:
+            raise HTTPException(413, "Task context exceeds 30,000 characters")
+        if task["mode"] == "demo":
+            p = {
+                **task["plan"],
+                "missing": [],
+                "draft": (
+                    "Subject: Internship application\n\n"
+                    "Dear Hiring Team,\n\nI would like to apply for the internship. "
+                    "Please consider my application.\n\n"
+                    "Application notes for review:\n" + details.text +
+                    "\n\nThank you for your consideration."
+                ),
+            }
+        else:
+            p = validate_plan(sarvam.plan(combined, task["blocker"], task["language"]))
+        previous = task.get("updated_at")
+        now = datetime.now(timezone.utc).isoformat()
+        task.update(input=combined, plan=p, updated_at=now,
+                    status="blocked" if p["missing"] else "awaiting_approval")
+        task.setdefault("history", []).append({"event": "resumed", "at": now})
+        with db() as conn:
+            update = conn.execute(
+                "UPDATE tasks SET body=? WHERE id=? AND json_extract(body, '$.updated_at') IS ?",
+                (json.dumps(task, ensure_ascii=False), task_id, previous),
+            )
+            if not update.rowcount:
+                raise HTTPException(409, "Task changed. Reopen it and try again.")
+        return task
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"Resume failed ({type(e).__name__})")
+
+@APP.get("/api/tasks/{task_id}/artifact")
+def artifact(task_id:str):
+    task=get(task_id)
+    if task["status"]!="done":raise HTTPException(409,"Not approved")
+    path=DATA/(task["id"]+".txt")
+    if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest()!=task["receipt"]["sha256"]:raise HTTPException(409,"Artifact verification failed")
+    return FileResponse(path,media_type="text/plain",filename="unstuck-draft.txt")
+
+UPLOAD_LIMIT = 10 * 1024 * 1024
+DOCUMENT_SIGNATURES = {
+    "application/pdf": b"%PDF-",
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "image/jpeg": b"\xff\xd8\xff",
+}
+
+
+async def bounded(file: UploadFile):
+    data = await file.read(UPLOAD_LIMIT + 1)
+    if len(data) > UPLOAD_LIMIT:
+        raise HTTPException(413, "10 MB maximum")
+    if not data:
+        raise HTTPException(422, "The file is empty")
+    return data
+
+
+@APP.post("/api/ingest/document")
+async def doc(file: UploadFile = File(...)):
+    filename = (file.filename or "document").replace("\\", "/").rsplit("/", 1)[-1]
+    data = await bounded(file)
+    if Path(filename).suffix.lower() in {".txt", ".md", ".eml"}:
+        try:
+            content = data.decode("utf-8-sig")
+        except UnicodeError:
+            raise HTTPException(415, "Text and email attachments must be UTF-8") from None
+        if "\x00" in content or not content.strip():
+            raise HTTPException(422, "The attachment must contain readable text")
+        if len(content) > 15000:
+            raise HTTPException(413, "Text attachments can contain up to 15,000 characters")
+        return {"text": f"[{filename}]\n{content}"}
+
+    signature = DOCUMENT_SIGNATURES.get(file.content_type)
+    if signature is None:
+        raise HTTPException(415, "PDF, PNG, JPEG, UTF-8 text, Markdown or email required")
+    if not data.startswith(signature):
+        raise HTTPException(415, "File content does not match the document format")
+    try:
+        text = await run_in_threadpool(sarvam.document, filename, data, file.content_type)
+        return {"text": text}
+    except Exception as e:
+        raise HTTPException(502, f"Document ingestion failed ({type(e).__name__})")
+
+
+@APP.post("/api/ingest/voice")
+async def voice(file: UploadFile = File(...)):
+    data = await bounded(file)
+    # shortcut: identify supported containers by header, probe codecs if intake expands.
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        filename = "voice.wav"
+    elif data.startswith(b"fLaC"):
+        filename = "voice.flac"
+    elif data.startswith(b"OggS") and b"OpusHead" in data[:256]:
+        filename = "voice.opus"
+    else:
+        raise HTTPException(415, "WAV, FLAC or Ogg Opus required")
+    try:
+        return {"text": await run_in_threadpool(sarvam.transcribe, filename, data)}
+    except Exception as e:
+        raise HTTPException(502, f"Voice ingestion failed ({type(e).__name__})")
+
+
+@APP.post("/api/tasks/{task_id}/speak")
+def speak(task_id:str):
+    task=get(task_id)
+    if task["status"]!="done":raise HTTPException(409,"Finish task first")
+    try:
+        summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]
+        return {"audio":sarvam.speak(summary,task["language"])}
+    except Exception as e:raise HTTPException(502,f"Voice summary failed ({type(e).__name__})")

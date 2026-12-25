@@ -5,10 +5,29 @@ Drop in something you have been avoiding. Unstuck finds what is blocking it, doe
 Hackathon: Sarvam Year-End Hackathon, Stop Procrastinating track. Deadline 29 Dec 2026.
 
 ## Status
-Scaffold only. P0 in progress.
+The local task intake, recovery, approval and verified export workflow is available through the FastAPI app.
 
 ## Structure
 See the plan document. Backend: FastAPI + SQLite. Frontend: Next.js.
 
 ## Setup
 Copy `.env.example` to `.env` and fill in keys. Run backend with `uvicorn app.main:app --reload` from `backend/`.
+
+## Local workflow demo
+
+From the repository root, start `backend/app/main.py` through Uvicorn:
+
+```sh
+python -m uvicorn app.main:app --app-dir backend
+```
+
+Open http://127.0.0.1:8000 and choose **Load internship example**. Start the task, add the missing details, review the draft and approve the verified local export. The built-in workspace serves the workflow while the Next.js scaffold remains available for frontend development.
+
+Set `SARVAM_API_KEY` in the server environment for live mode. Set `UNSTUCK_DATA_DIR` to choose where task records and exports are stored. Use synthetic input and keep this unauthenticated workspace on localhost.
+
+```sh
+cd backend
+python -m unittest tests.test_workflow -v
+```
+
+See the [build log](docs/build-log.md) for live Sarvam checks and the [submission checklist](docs/submission-checklist.md) for evidence still needed.
