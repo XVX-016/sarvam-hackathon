@@ -3,7 +3,7 @@ import sqlite3, json, uuid, os, hashlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .sarvam import adapters as sarvam
@@ -162,13 +162,38 @@ def resume(task_id:str, details:TaskInput):
     except Exception as e:
         raise service_error("Resume", e) from e
 
+def verified_artifact(task):
+    if task["status"] != "done":
+        raise HTTPException(409, "Approve the draft before retrieving the export.")
+    try:
+        data = (DATA / (task["id"] + ".txt")).read_bytes()
+    except OSError as error:
+        raise HTTPException(409, "The approved export is unavailable.") from error
+    if hashlib.sha256(data).hexdigest() != task["receipt"]["sha256"]:
+        raise HTTPException(409, "The export no longer matches its approval receipt.")
+    return data
+
+
+@APP.get("/api/tasks/{task_id}")
+def task_details(task_id: str):
+    task = get(task_id)
+    if task["status"] == "done":
+        try:
+            verified_artifact(task)
+            task["export_available"] = True
+        except HTTPException:
+            task["export_available"] = False
+    return task
+
+
 @APP.get("/api/tasks/{task_id}/artifact")
-def artifact(task_id:str):
-    task=get(task_id)
-    if task["status"]!="done":raise HTTPException(409,"Not approved")
-    path=DATA/(task["id"]+".txt")
-    if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest()!=task["receipt"]["sha256"]:raise HTTPException(409,"Artifact verification failed")
-    return FileResponse(path,media_type="text/plain",filename="unstuck-draft.txt")
+def artifact(task_id: str):
+    data = verified_artifact(get(task_id))
+    return Response(
+        data, media_type="text/plain",
+        headers={"Content-Disposition": 'attachment; filename="unstuck-draft.txt"'},
+    )
+
 
 UPLOAD_LIMIT = 10 * 1024 * 1024
 DOCUMENT_SIGNATURES = {
@@ -235,7 +260,7 @@ async def voice(file: UploadFile = File(...)):
 @APP.post("/api/tasks/{task_id}/speak")
 def speak(task_id:str):
     task=get(task_id)
-    if task["status"]!="done":raise HTTPException(409,"Finish task first")
+    verified_artifact(task)
     try:
         summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]
         return {"audio":sarvam.speak(summary,task["language"])}

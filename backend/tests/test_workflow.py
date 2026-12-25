@@ -44,7 +44,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(artifact).hexdigest(), done["receipt"]["sha256"])
         self.assertEqual([entry["event"] for entry in done["history"]],
                          ["resumed", "approved_export_verified"])
+        self.assertTrue(reopened.get(path).json()["export_available"])
         (Path(temp.name) / (task["id"] + ".txt")).write_bytes(b"changed")
+        self.assertFalse(reopened.get(path).json()["export_available"])
+        self.assertEqual(reopened.post(path + "/speak").status_code, 409)
         self.assertEqual(reopened.get(path + "/artifact").status_code, 409)
 
     def test_live_plan_validation_and_language_forwarding(self):

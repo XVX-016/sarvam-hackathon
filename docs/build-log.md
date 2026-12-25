@@ -57,3 +57,8 @@
 
 - Updated the built-in workspace typography, responsive layout, focus indicators, task status labels, and history selection. Guarded against overlapping UI actions and oversized combined input.
 - Seven FastAPI tests passed. Chromium checks at 1280 px and 390 px passed task intake, page reload, resume, draft editing, approval, and download with a matching SHA-256 receipt. Neither viewport overflowed horizontally.
+
+## Export integrity and activity
+
+- Reopening a task now fetches fresh state and checks the current export against the saved receipt. Downloads serve the same bytes that passed verification. Voice briefings require a verified export.
+- Seven backend tests passed, including tampered export rejection. Chromium passed the full local workflow again at 1280 px and 390 px.

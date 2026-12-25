@@ -55,12 +55,22 @@ async function reload() {
     const button = el("button", task.plan.title + " ? " + stateLabel(task.status), history);
     button.dataset.taskId = task.id;
     button.setAttribute("aria-current", String(active?.id === task.id));
-    button.onclick = () => { if (!busy) show(task); };
+    button.onclick = () => run(button, async () => show(await request("/api/tasks/" + task.id)));
   }
 }
 function stateLabel(status){return {blocked:"Needs details",awaiting_approval:"Ready for review",done:"Export verified"}[status]??status}
 function show(task){active=task;for(const b of $("tasklist").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.taskId===task.id));const p=$("result");p.replaceChildren();el("h2",task.plan.title,p);el("p",(task.mode==="demo"?"LOCAL DEMO — illustrative output":"LIVE SARVAM")+" | "+stateLabel(task.status),p);el("p","Blocker: "+task.blocker.label.replaceAll("_"," ")+(task.blocker.probability===null?"":" (model probability "+Math.round(task.blocker.probability*100)+"%)"),p);const source=el("details","",p);el("summary","Original task and supplied details",source);el("pre",task.input,source);const list=el("ol","",p);task.plan.steps.forEach(s=>el("li",s,list));
+if(task.history?.length){
+  const activity=el("details","",p);
+  el("summary","Activity",activity);
+  const events=el("ul","",activity);
+  for(const entry of task.history){
+    const label={resumed:"Added details and replanned",approved_export_verified:"Approved and verified export"}[entry.event]??entry.event;
+    el("li",label+" ? "+new Date(entry.at).toLocaleString(),events);
+  }
+}
 if(task.status==="blocked"){el("p","Missing: "+task.plan.missing.join("; "),p);const input=el("textarea","",p);input.setAttribute("aria-label","Missing information");input.maxLength=16000;const b=el("button","Resume task",p);b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/resume",json({text:input.value})));await reload()});return;}
+if(task.status==="done" && task.export_available===false){el("p","The approved export is missing or has changed. The receipt could not be verified.",p);return;}
 if(task.status==="done"){el("p","Verified local draft export — nothing was sent externally.",p);const a=el("a","Download draft",p);a.href="/api/tasks/"+task.id+"/artifact";el("p","SHA-256: "+task.receipt.sha256,p).className="receipt";if(task.mode==="live"){const b=el("button","Listen to summary",p);b.onclick=()=>run(b,async()=>{const r=await request("/api/tasks/"+task.id+"/speak",{method:"POST"});const audio=el("audio","",p);audio.controls=true;audio.src="data:audio/wav;base64,"+r.audio;});}return;}
 el("h2","Review draft",p);const draft=el("textarea","",p);draft.setAttribute("aria-label","Draft to approve");draft.maxLength=30000;draft.value=task.plan.draft;const b=el("button","Approve & export draft",p);b.className="primary";b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/approve",json({draft:draft.value})));await reload()});}
 $("example").onclick=()=>{$("mode").value="demo";$("lang").value="en-IN";$("input").value="I need to apply for this internship, but I keep putting it off.";$("input").focus()};
