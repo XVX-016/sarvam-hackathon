@@ -1,4 +1,4 @@
-﻿import os,tempfile,unittest
+import os,tempfile,unittest
 from pathlib import Path
 temp=tempfile.TemporaryDirectory()
 os.environ["UNSTUCK_DATA_DIR"]=temp.name
@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
 
         client = TestClient(APP)
         task = client.post("/api/tasks", json={
-            "text": "I need to apply for this internship, but I keep putting it off."
+            "text": "I need to apply for this internship, but I keep putting it off.\n[role.txt]\nPython required."
         }).json()
         path = "/api/tasks/" + task["id"]
         self.assertEqual(task["status"], "blocked")

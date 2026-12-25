@@ -80,7 +80,7 @@ def create(task:TaskInput):
         else:
             b={"label":"unclear","probability":None}
             p={"title":"Example task preparation","steps":["Capture the task","Identify missing details","Review a first draft","Export approved draft"],"draft":"Example first draft — not AI generated.\n\nTask: "+task.text+"\n\nPlease review and replace this text with the actual deliverable.","missing":[]}
-        if task.mode == "demo" and task.text.strip() == "I need to apply for this internship, but I keep putting it off.":
+        if task.mode == "demo" and task.text.strip().partition("\n")[0].strip() == "I need to apply for this internship, but I keep putting it off.":
             p = {
                 "title": "Prepare internship application",
                 "steps": ["Collect role requirements and confirmed qualifications", "Prepare application draft", "Review and export approved draft"],
