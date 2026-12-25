@@ -1,0 +1,12 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.5
+python-multipart>=0.0.9
+sqlalchemy>=2.0
+python-dotenv>=1.0
+sarvamai>=0.1.52
+google-api-python-client>=2.100
+google-auth>=2.25
+google-auth-oauthlib>=1.2
+httpx>=0.25
+pytest>=8.0
