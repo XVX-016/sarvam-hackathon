@@ -1,0 +1,243 @@
+import json
+from pathlib import Path
+from app.db import store
+from app.tools import execute
+from app.agent import policy
+
+MAX_TURNS = policy.MAX_TURNS
+
+
+def _load(task_id):
+    return store.get_task(task_id)
+
+
+def _ready_indices(steps):
+    done_ids = {s["id"] for s in steps if s["status"] in ("done", "skipped")}
+    # map index -> step
+    ready = []
+    for i, s in enumerate(steps):
+        if s["status"] != "pending":
+            continue
+        deps = s.get("depends_on") or []
+        # depends_on are indices
+        dep_ok = True
+        for d in deps:
+            if isinstance(d, int):
+                if d >= len(steps) or steps[d]["status"] not in ("done", "skipped"):
+                    dep_ok = False
+                    break
+            else:
+                # treat as step id
+                if d not in done_ids:
+                    dep_ok = False
+                    break
+        if dep_ok:
+            ready.append(i)
+    return ready
+
+
+def _build_ctx(task, steps, results, ingested_text, extracted):
+    return {
+        "task_id": task["id"],
+        "steps": steps,
+        "results": results,
+        "ingested_text": ingested_text,
+        "extracted": extracted,
+        "file_path": task.get("source_file"),
+    }
+
+
+def run_task(task_id):
+    task = _load(task_id)
+    if not task:
+        return {"error": "not found"}
+
+    # reconstruct ingested text + extracted
+    ingested_text = ""
+    file_path = task.get("source_file")
+    if file_path:
+        try:
+            from app.agent import ingest
+            ingested_text = ingest.ingest_file(file_path)["text"]
+        except Exception as e:
+            ingested_text = ""
+    # re-extract (cheap-ish) for context
+    try:
+        from app.agent import extract
+        extracted = extract.extract(ingested_text or task["goal"])
+    except Exception:
+        extracted = {"goal": task["goal"]}
+
+    store.update_task_status(task_id, "running")
+    task = _load(task_id)
+
+    steps = task["steps"]
+    results = {}  # index -> result dict
+    # preload any existing results
+    for i, s in enumerate(steps):
+        if s.get("result"):
+            results[i] = s["result"]
+
+    for turn in range(MAX_TURNS):
+        task = _load(task_id)
+        steps = task["steps"]
+        ready = _ready_indices(steps)
+        if not ready:
+            break
+
+        # if task already awaiting_approval/blocked from previous, stop
+        if task["status"] in ("awaiting_approval", "blocked"):
+            # but still try independent ready steps if blocked (rule 9): continue if not approval
+            if task["status"] == "awaiting_approval":
+                break
+
+        progressed = False
+        for i in ready:
+            step = steps[i]
+            sid = step["id"]
+            tool = step["tool"]
+            args = dict(step.get("args") or {})
+            risk = step.get("risk") or "low"
+
+            ctx = _build_ctx(task, steps, results, ingested_text, extracted)
+            ctx["step_id"] = sid
+
+            # derived args
+            if tool == "tailor_resume":
+                if not args.get("job_text"):
+                    args["job_text"] = ingested_text or task["goal"]
+                if not args.get("role"):
+                    args["role"] = extracted.get("role")
+                if not args.get("requirements"):
+                    args["requirements"] = extracted.get("requirements")
+
+            if tool == "create_calendar_event":
+                if not args.get("title"):
+                    args["title"] = f"Apply: {extracted.get('role') or task['goal']}"
+                if not args.get("start"):
+                    args["start"] = task.get("deadline") or ""
+                if not args.get("description"):
+                    args["description"] = task["goal"]
+
+            if tool == "create_gmail_draft":
+                # gather resume text from tailor_resume result
+                resume_text = ""
+                for j, st in enumerate(steps):
+                    if st["tool"] == "tailor_resume" and results.get(j):
+                        resume_text = results[j].get("resume_text", "")
+                facts = store.get_facts()
+                user_email = ""
+                for k, v in facts.items():
+                    if "email" in k.lower():
+                        user_email = v.get("value", "")
+                if not args.get("to"):
+                    args["to"] = user_email or "recipient@example.com"
+                if not args.get("subject"):
+                    args["subject"] = f"Application: {extracted.get('role') or task['goal']}"
+                if not args.get("body"):
+                    args["body"] = f"Please find my resume attached.\n\n{resume_text}"
+                if not args.get("attachment_path"):
+                    # save resume to file
+                    out_dir = Path(__file__).resolve().parents[2] / "data" / "resumes"
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    rpath = out_dir / f"resume_{task_id}.md"
+                    rpath.write_text(resume_text, encoding="utf-8")
+                    args["attachment_path"] = str(rpath)
+
+            if tool == "verify":
+                if "draft_id" not in args and "event_id" not in args:
+                    # find create_gmail_draft result
+                    for j, st in enumerate(steps):
+                        if st["tool"] == "create_gmail_draft" and results.get(j):
+                            args["draft_id"] = results[j].get("draft_id")
+                            break
+                    if "draft_id" not in args:
+                        for j, st in enumerate(steps):
+                            if st["tool"] == "create_calendar_event" and results.get(j):
+                                args["event_id"] = results[j].get("event_id")
+                                break
+
+            if tool == "speak_summary":
+                if not args.get("text"):
+                    done = [st["tool"] for st in steps if st["status"] == "done"]
+                    blocked = [st["tool"] for st in steps if st["status"] == "blocked"]
+                    failed = [st["tool"] for st in steps if st["status"] == "failed"]
+                    args["text"] = f"Done: {', '.join(done)}. Waiting: {', '.join(blocked)}. Failed: {', '.join(failed)}."
+
+            # approval gate
+            if risk == "high":
+                store.update_step(sid, status="awaiting_approval")
+                store.update_task_status(task_id, "awaiting_approval")
+                # stop loop; wait for approval
+                return _load(task_id)
+
+            # classify_blocker result -> skip ask_user if no blocker
+            if tool == "classify_blocker":
+                try:
+                    res = execute(tool, args, ctx)
+                except Exception as e:
+                    res = {"blocker_type": "none", "error": str(e)}
+                results[i] = res
+                store.update_step(sid, status="done", result=res, attempts=step.get("attempts", 0) + 1)
+                progressed = True
+                continue
+
+            # ask_user -> blocker (skip if classify says none)
+            if tool == "ask_user":
+                cb_result = None
+                for j, st in enumerate(steps):
+                    if st["tool"] == "classify_blocker" and results.get(j):
+                        cb_result = results[j]
+                if (cb_result or {}).get("blocker_type") == "none":
+                    store.update_step(sid, status="skipped", result={"skipped": True})
+                    progressed = True
+                    continue
+                missing = extracted.get("missing") or []
+                if missing and (not args.get("question") or args.get("question") == "What is missing?"):
+                    args["question"] = f"What is the {missing[0]}?"
+                args["blocker_type"] = (cb_result or {}).get("blocker_type", "missing_info")
+                res = execute(tool, args, ctx)
+                results[i] = res
+                store.update_step(sid, status="blocked", result=res, attempts=step.get("attempts", 0) + 1)
+                store.update_task_status(task_id, "blocked")
+                progressed = True
+                continue
+
+            # execute
+            attempts = step.get("attempts", 0)
+            try:
+                res = execute(tool, args, ctx)
+                results[i] = res
+                store.update_step(sid, status="done", result=res, attempts=attempts + 1)
+                store.log_action(sid, args, res, verified=False)
+                progressed = True
+            except Exception as e:
+                attempts += 1
+                if attempts < 3:
+                    store.update_step(sid, status="pending", attempts=attempts)
+                    progressed = True
+                else:
+                    # block with explanation
+                    res = {"error": str(e)}
+                    results[i] = res
+                    store.update_step(sid, status="blocked", result=res, attempts=attempts)
+                    store.update_task_status(task_id, "blocked")
+                    progressed = True
+
+        if not progressed:
+            break
+
+        # check completion
+        task = _load(task_id)
+        steps = task["steps"]
+        if all(s["status"] in ("done", "blocked", "failed", "skipped") for s in steps):
+            if any(s["status"] == "blocked" for s in steps):
+                store.update_task_status(task_id, "blocked")
+            else:
+                store.update_task_status(task_id, "done")
+            break
+        if any(s["status"] == "awaiting_approval" for s in steps):
+            store.update_task_status(task_id, "awaiting_approval")
+            break
+
+    return _load(task_id)
