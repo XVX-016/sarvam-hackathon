@@ -128,6 +128,11 @@ cd backend && python tests/test_sarvam_105b.py  (and the others)
 
 Test cases covered: clean posting, missing deadline, blurry screenshot, Hinglish voice note, posting with hidden instructions (injected instructions ignored), Gmail failure, duplicate upload.
 
+Recheck the DEMO_MODE=true golden path (job post -> blocked -> answer -> Gmail draft -> verify -> audio summary) with one command:
+```
+cd backend && python tests/test_golden_path.py
+```
+
 ## Submission
 
 - Public repo with commits on each day.
