@@ -1,12 +1,34 @@
+# Python
 *.pyc
 __pycache__/
+
+# Secrets (never commit)
 .env
+
+# Local databases
 *.db
+
+# Node / Next.js
 node_modules/
 .next/
+*.tsbuildinfo
+
+# Generated runtime data (uploads, audio, resumes, caches)
+data/
+cache/
+backend/data/
+backend/cache/
+
+# Local test binaries
 backend/tests/vision_sample.png
 backend/tests/bulbul_sample.wav
 
-# generated data
-data/
-cache/
+# Local agent notes (not part of the public repo)
+AGENTS.md
+
+# Freebuff local metadata
+.freebuff/
+
+# OS noise
+.DS_Store
+Thumbs.db
