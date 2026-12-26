@@ -1,8 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { getTask, answerBlocker, runTask, approveStep, taskOutputUrl } from "../../../lib/api";
-
-import { use } from "react";
 
 const stepTitles: Record<string, string> = {
   get_facts: "Load saved details", parse_document: "Read document", transcribe_audio: "Transcribe voice note",
@@ -11,11 +9,14 @@ const stepTitles: Record<string, string> = {
   verify: "Verify result", speak_summary: "Prepare completion briefing",
 };
 
+const approvalFields = ["title", "start", "end", "to", "subject", "body", "description"];
+
 type ConversationEntry = { id: string; question: string; answer?: string; resolved_at?: string };
 
 export default function TaskView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [task, setTask] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,13 +36,41 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   async function refresh() {
     setTask(await getTask(id));
+    setLoading(false);
   }
-  useEffect(() => { refresh().catch(() => setError("Could not load the task.")); }, [id]);
 
-  if (!task) return <main style={{ padding: 24 }}>{error || "Loading..."}</main>;
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      await refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not load the task.");
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void load(); }, [id]);
+
+  useEffect(() => {
+    if (!task || !["planned", "running"].includes(task.status)) return;
+    const timer = setInterval(() => { refresh().catch(() => {}); }, 1500);
+    return () => clearInterval(timer);
+  }, [task?.status, id]);
+
+  if (!task) {
+    return (
+      <main className="workspace task"><section className="panel">
+        <a className="back-link" href="/">All tasks</a>
+        {loading && <p role="status">Loading task...</p>}
+        {error && <><p role="alert" className="error">{error}</p><button onClick={() => void load()}>Try again</button></>}
+      </section></main>
+    );
+  }
 
   const conversation: ConversationEntry[] = task.blockers ?? [];
   const blocker = conversation.find(entry => !entry.resolved_at);
+  const hasPendingApproval = task.steps.some((step: any) => step.status === "awaiting_approval");
 
   async function onAnswer() {
     if (!blocker) return;
@@ -57,33 +86,41 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
     <main className="workspace task"><section className="panel">
       <a className="back-link" href="/">All tasks</a>
       <h1>{task.goal}</h1>
-      <p className="task-meta"><span className="status">{task.status.replaceAll("_", " ")}</span>
+      <p className="task-meta"><span className="status" data-status={task.status}>{task.status.replaceAll("_", " ")}</span>
         {task.deadline && <span>Deadline {task.deadline}</span>}
+        {["planned", "running"].includes(task.status) && <span role="status">Live · refreshing</span>}
         {busy && <span role="status">Working...</span>}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {hasPendingApproval && <p role="status" className="notice">An action needs your approval before it can run.</p>}
       {conversation.length > 0 && (
         <section className="conversation" aria-label="Task conversation">
           <h2>Task conversation</h2>
-          {conversation.map(entry => (
+          {conversation.filter(entry => entry.resolved_at).map(entry => (
             <div key={entry.id}>
               <p className="message"><b>Unstuck</b><br />{entry.question}</p>
               {entry.answer && <p className="message message-reply"><b>You</b><br />{entry.answer}</p>}
             </div>
           ))}
-          {blocker && <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
-            <textarea aria-label="Information needed to continue" value={answer} maxLength={4000}
-              onChange={event => setAnswer(event.target.value)} />
-            <button className="primary" disabled={busy || !answer.trim()}>Answer & resume</button>
-          </form>}
+          {blocker && (
+            <section className="blocker-card" aria-label="Blocker question">
+              <h3>One answer needed</h3>
+              <p className="blocker-question">{blocker.question}</p>
+              <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
+                <textarea aria-label="Information needed to continue" value={answer} maxLength={4000}
+                  placeholder="Type the missing detail..." onChange={event => setAnswer(event.target.value)} />
+                <button className="primary" disabled={busy || !answer.trim()}>Answer & resume</button>
+              </form>
+            </section>
+          )}
         </section>
       )}
       <h2>Execution plan</h2>
-      <ol className="execution-plan">
+      <ol className="execution-plan" aria-label="Step timeline">
         {task.steps.map((s: any) => (
-          <li key={s.id}>
+          <li key={s.id} data-status={s.status}>
             <div className="step-heading"><strong>{stepTitles[s.tool] ?? s.tool.replaceAll("_", " ")}</strong>
-              <span className="status">{s.status.replaceAll("_", " ")}</span></div>
+              <span className="status" data-status={s.status}>{s.status.replaceAll("_", " ")}</span></div>
             {s.result?.verified && (
               <p className="receipt">Verified receipt <code>{s.result.id}</code>{" "}
                 {s.result.type === "gmail_draft" && task.steps.some((step: any) =>
@@ -91,12 +128,34 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
                 ) && <a href={taskOutputUrl(id, "draft")}>Download email draft</a>}
               </p>
             )}
+            {s.tool === "create_gmail_draft" && s.status === "done" && (
+              <details className="result-card" open>
+                <summary>Gmail draft result</summary>
+                {s.args?.to && <p><strong>To</strong> {s.args.to}</p>}
+                {s.args?.subject && <p><strong>Subject</strong> {s.args.subject}</p>}
+                {s.args?.body && <pre>{s.args.body}</pre>}
+                {s.result?.draft_id && <p className="receipt">Draft id <code>{s.result.draft_id}</code> · {s.result.status}</p>}
+              </details>
+            )}
+            {s.tool === "create_calendar_event" && s.status === "done" && (
+              <details className="result-card" open>
+                <summary>Calendar event result</summary>
+                {s.args?.title && <p><strong>Title</strong> {s.args.title}</p>}
+                {s.args?.start && <p><strong>Start</strong> {s.args.start}</p>}
+                {s.args?.end && <p><strong>End</strong> {s.args.end}</p>}
+                {s.args?.description && <p><strong>Description</strong> {s.args.description}</p>}
+                {s.result?.event_id && <p className="receipt">Event id <code>{s.result.event_id}</code> · {s.result.status}</p>}
+              </details>
+            )}
             {s.result?.audio_path && (
-              <audio aria-label="Completion voice briefing" controls preload="none" src={taskOutputUrl(id, "summary")} />
+              <div className="result-card">
+                <p><strong>Completion voice briefing</strong></p>
+                <audio aria-label="Completion voice briefing" controls preload="none" src={taskOutputUrl(id, "summary")} />
+              </div>
             )}
             {s.result?.source === "offline_demo" && <small>Local demo</small>}
-            {s.result?.error && <p role="alert">{s.result.error}</p>}
-            {s.result?.summary && <p>{s.result.summary}</p>}
+            {s.result?.error && <p role="alert" className="error">{s.result.error}</p>}
+            {s.result?.summary && <p className="result-card">{s.result.summary}</p>}
             {s.result?.text && <details open={s.result.source === "sarvam_vision"}>
               <summary>{s.result.source === "sarvam_vision" ? "Document extracted by Sarvam Vision" : "Extracted document"}</summary>
               <pre>{s.result.text}</pre>
@@ -105,11 +164,14 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
             {s.result?.resume_text && <details><summary>Review prepared material</summary><pre>{s.result.resume_text}</pre></details>}
             {s.status === "awaiting_approval" && (
               <section className="approval" aria-label="Review pending action">
-                {["title", "start", "end", "to", "subject", "body", "description"].map(key =>
+                <h3>Needs your approval</h3>
+                {approvalFields.map(key =>
                   s.args?.[key] && <p key={key}><strong>{key}</strong> {String(s.args[key])}</p>
                 )}
-                <button disabled={busy} onClick={() => act(() => approveStep(s.id, true))}>Approve action</button>{" "}
-                <button disabled={busy} onClick={() => act(() => approveStep(s.id, false))}>Reject action</button>
+                <div className="actions">
+                  <button className="primary" disabled={busy} onClick={() => act(() => approveStep(s.id, true))}>Approve action</button>
+                  <button disabled={busy} onClick={() => act(() => approveStep(s.id, false))}>Reject action</button>
+                </div>
               </section>
             )}
           </li>

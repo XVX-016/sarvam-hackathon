@@ -98,10 +98,10 @@ export default function Home() {
     <main className="workspace inbox">
       <section className="panel intake">
       <h1>What have you been putting off?</h1>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
       <form onSubmit={onSubmit} aria-busy={loading}>
         <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Paste a task or job post..." className="task-input" />
-        <div className="attachments"><p><label>Document <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
+        <div className="attachments"><p><label>Screenshot, PDF or text file <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
         <p><label>Voice note <input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" /></label></p>
         <p>
           <button type="button" disabled={loading || requestingMic} onClick={recordVoice}>{recording ? "Stop recording" : "Record voice note"}</button>{" "}
@@ -110,7 +110,8 @@ export default function Home() {
             <button type="button" onClick={() => setRecorded(undefined)}>Remove recording</button></>}
         </p>
         </div>
-        <div className="actions"><button type="button" onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
+        {(loading || requestingMic || recording) && <p role="status" aria-live="polite">{requestingMic ? "Waiting for microphone..." : recording ? "Recording..." : "Working..."}</p>}
+        <div className="actions"><button type="button" disabled={loading} onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
         <button className="primary" type="submit" disabled={loading || recording || requestingMic} >
           {loading ? "Working..." : "Start task"}
         </button>

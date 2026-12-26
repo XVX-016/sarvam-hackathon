@@ -8,6 +8,11 @@ async function readResponse(response: Response) {
   return result;
 }
 
+export async function getHealth() {
+  const r = await fetch(`${BASE}/health`);
+  return readResponse(r);
+}
+
 export async function listTasks() {
   const r = await fetch(`${BASE}/tasks`);
   return readResponse(r);

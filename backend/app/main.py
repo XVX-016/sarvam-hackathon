@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.db.store import init_db
@@ -20,7 +21,7 @@ app.include_router(approvals_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "unstuck"}
+    return {"status": "ok", "service": "unstuck", "demo_mode": os.getenv("DEMO_MODE", "true").lower() == "true"}
 
 
 # Review workspace routes (/api/tasks, /api/ingest, /api/health, /) from workflow.py.

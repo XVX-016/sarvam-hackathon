@@ -51,4 +51,16 @@ li { margin-block: 8px; }
 .execution-plan summary { cursor: pointer; }
 .execution-plan pre { background: #f4f4f2; padding: 12px; }
 .receipt, .approval { border: 1px solid #ccc; padding: 12px; }
-@media (max-width: 600px) { .attachments { grid-template-columns: minmax(0,1fr); } .masthead span { font-size: .9rem; } }
+.masthead { align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.demo-badge { background: #171717; color: #fff; padding: 2px 10px; font-size: .8rem; }
+.error { color: #941919; }
+.notice { border: 1px solid #171717; background: #fffbe6; padding: 10px 12px; }
+.conversation .blocker-card { border: 1px solid #171717; background: #fafaf9; padding: 14px; margin-top: 12px; }
+.blocker-card h3, .approval h3 { margin: 0 0 8px; font-size: 1rem; }
+.blocker-question { font-weight: 600; }
+.result-card { margin-top: 10px; border-left: 3px solid #c9c9c6; padding-left: 12px; }
+.result-card pre { background: #f4f4f2; padding: 10px; }
+.status[data-status="blocked"], .status[data-status="failed"], .status[data-status="rejected"] { background: #fbeaea; border-color: #e3b7b7; }
+.status[data-status="awaiting_approval"] { background: #fff4d6; border-color: #e5c77a; }
+.status[data-status="done"] { background: #e7f4ea; border-color: #b7d9bf; }
+@media (max-width: 600px) { .attachments { grid-template-columns: minmax(0,1fr); } .masthead span { font-size: .9rem; } .conversation .message { max-width: 100%; } }
