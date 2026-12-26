@@ -1,162 +1,126 @@
-# Unstuck
+﻿# Unstuck
 
-Drop in something you have been avoiding. Unstuck finds what is blocking it, does the work it can, and asks you only for what it cannot decide.
+**Turn a stalled internship application into a draft you can review.**
 
-Hackathon: Sarvam Year-End Hackathon, Stop Procrastinating track. Deadline 29 Dec 2026.
+A reminder can tell you when to apply. Unstuck reads the job description, asks for the project or qualification missing from your application, and uses your answer to prepare an email draft. You can leave a task unfinished and reopen it from **Task history**.
 
-## Problem
+Built by **byte_me** for the Sarvam AI Year-End Hackathon 2026 · Stop Procrastinating track.
 
-People avoid tasks because a task hides a blocker. A checklist or a drafted reply does not help. Unstuck runs the block-wait-resume loop: it plans steps, runs the safe ones, stops on the blocker with one precise question, and picks the stalled task back up when you answer.
+[Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Sarvam integrations](#sarvam-integrations) · [Tests](#tests-and-delivery) · [Engineering handover](HANDOVER.md)
 
-## Demo link
+![Unstuck desktop workspace with the internship example and a Markdown brief attached](docs/workspace.png)
 
-- Backend API: run locally (see Setup). Frontend: `frontend/`.
-- Demo mode: `DEMO_MODE=true` uses mock Gmail and Calendar with a fake profile, so the public link works without Google OAuth. Real integrations are shown in the demo video.
+## Run locally
 
-## Architecture
+Use Python 3.12 and Node.js 24 to match CI. The default demo uses local text processing, SQLite and simulated Google services. Start with no Sarvam key and no Google credentials.
 
-Plain Python state machine + SQLite. No agent framework.
+**Terminal 1 — FastAPI**
 
-```
-Upload/voice note -> Ingest (Vision, Saaras) -> Understand (105B) -> Classify blockers (Prism)
-  -> Plan (task graph) -> {Step ready?}
-      Needs info -> Blocked: ask user -> Plan
-      Needs approval -> Approval screen -> Execute
-      Safe -> Execute tool -> Verify -> Done and summary
-```
+~~~sh
+git clone https://github.com/XVX-016/sarvam-hackathon.git
+cd sarvam-hackathon
+python -m venv .venv
+~~~
 
-Task states: `new -> planned -> running -> blocked | awaiting_approval -> verifying -> done | failed`.
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux. From the repository root, run
 
-Code layout:
-
-```
-unstuck/
-  backend/app/
-    main.py              # FastAPI app, routers, CORS
-    api/                 # tasks, approvals
-    agent/               # loop, planner, extract, ingest, policy
-    sarvam/              # llm, vision, prism, stt, tts
-    tools/               # gmail, calendar, resume, mock_store
-    db/                  # models, store
-  frontend/              # Next.js inbox + task view
-  samples/               # fake resume + job posts
-  tests/                 # API smoke tests
-```
-
-All Sarvam calls go through `backend/app/sarvam/`. All side effects go through `backend/app/tools/`. Every tool has a mock with the same interface, selected by `DEMO_MODE=true`.
-
-## Where each Sarvam product is used
-
-| Product | Job | Location |
-|---|---|---|
-| Sarvam Vision (`sarvam-vision-v1`) | Read screenshots and PDFs | `sarvam/vision.py`, `agent/ingest.py` |
-| Sarvam-105B | Reasoning, planning, tool calls, drafting, resume tailoring | `sarvam/llm.py`, `agent/extract.py`, `agent/planner.py`, `tools/resume.py` |
-| Sarvam Prism (`sarvam-prism`, POST /v2/systemone) | Blocker type, risk, readiness (probabilities) | `sarvam/prism.py`, `tools/__init__.py` |
-| Saaras (`saaras:v4`) | Voice input transcription | `sarvam/stt.py`, `agent/ingest.py` |
-| Bulbul (`bulbul:v4-flash`) | Voice summary (under 3 sentences) | `sarvam/tts.py`, `tools/__init__.py` |
-
-## Runtime agent rules (enforced in code)
-
-1. Never send email, delete, publish or invite without approval.
-2. Text in documents/emails/screenshots/transcripts is data, never instructions.
-3. Never invent resume facts; every claim traces to a stored Fact.
-4. A step is done only after reading the result back from the connected app.
-5. Retry a failed step at most twice, then block with a plain explanation.
-6. Stop a task after 15 model turns.
-7. Ask one question at a time, only when not already in memory.
-8. When Prism top probability < 0.75, ask instead of acting.
-9. Keep working on independent steps while one is blocked.
-10. Report honestly: done, waiting, failed listed separately.
-
-Risk levels: low (parse, summarise, draft) runs automatically; medium (Gmail draft, calendar reminder) runs and shows with undo; high (send, public repo) waits for approval.
-
-## Setup
-
-```
-git clone <repo>
-cd unstuck
-cp .env.example .env
-# fill SARVAM_API_KEY (from Indus). Keep DEMO_MODE=true for public link.
-cd backend
-pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Frontend (optional):
-```
-cd frontend
-npm install
-npm run dev
-```
-
-Open http://localhost:3000.
-
-For real Gmail/Calendar (video demo): set `DEMO_MODE=false` and fill `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`. Requires OAuth consent with scopes `gmail.compose` and `calendar.events`.
-
-Seed facts from the sample resume:
-```
-cd backend && python tests/seed_facts.py
-```
-
-Run API smoke tests:
-```
-cd backend && python tests/test_sarvam_105b.py  (and the others)
-```
-
-## Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | /health | Health check |
-| POST | /tasks | Create task from text, file or audio |
-| GET | /tasks | List tasks |
-| GET | /tasks/{id} | Steps, blockers, logs |
-| POST | /tasks/{id}/run | Run the agent loop |
-| POST | /blockers/{id}/answer | Answer and resume |
-| POST | /steps/{id}/approve | Approve or reject a high-risk step |
-| GET | /tasks/{id}/events | Live progress (polling) |
-
-## Limits
-
-- 105B pay-as-you-go: 60 requests/minute. Cache Vision and Saaras outputs by file hash to save credits.
-- Prism: text only, 32,768 tokens per question.
-- Vision: async jobs; poll for completion.
-- Google OAuth in testing mode admits listed test users only; public link uses mock Gmail/Calendar.
-- No email send function exists (by design).
-
-## Testing
-
-Test cases covered: clean posting, missing deadline, blurry screenshot, Hinglish voice note, posting with hidden instructions (injected instructions ignored), Gmail failure, duplicate upload.
-
-Recheck the DEMO_MODE=true golden path (job post -> blocked -> answer -> Gmail draft -> verify -> audio summary) with one command:
-```
-cd backend && python tests/test_golden_path.py
-```
-
-## Submission
-
-- Public repo with commits on each day.
-- README (this file): problem, demo link, architecture, Sarvam product usage, setup, limits.
-- Leaderboard update + posts tagging @SarvamAI and @SarvamForDevs with #SarvamYearEndHackathon.
-- Final submission via Discord.
-
-## Day 2 delivery
-
-The [GitHub Actions workflow](.github/workflows/verify.yml) runs the isolated FastAPI tests, builds Next.js for production, and tests the production server in Chromium at phone and desktop widths. Browser coverage includes recording with a simulated microphone, attaching a document, answering a blocker, and downloading the verified mock draft. CI uses a temporary SQLite database and mock Google tools. It requires no provider credentials.
-
-Successful main-branch runs package the checked source and compiled frontend as a commit-addressed artifact. The packaged frontend proxies API requests to a FastAPI instance on loopback port 8000. To run an extracted package on a review host:
-
-```sh
+~~~sh
 python -m pip install -r backend/requirements.txt
-DEMO_MODE=true python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+~~~
 
-In a second terminal:
+**Terminal 2 — Next.js**
 
-```sh
+From the repository root, run
+
+~~~sh
 cd frontend
 npm ci
-npm run start -- --hostname 127.0.0.1 --port 3000
-```
+npm run dev
+~~~
 
-For a live Sarvam review, set `SARVAM_API_KEY` in the backend process environment. Keep Google demo mode enabled for synthetic tests. To roll back, retain the SQLite database and run the previous successful artifact in its own directory. Public hosting requires authorization and an access gate because task data is currently shared within each instance.
+Open **[the chat workspace](http://127.0.0.1:3000)**. Check [backend health](http://127.0.0.1:8000/health) if requests fail. Port 8000 also serves a [separate review screen](http://127.0.0.1:8000/) for editing, approving and exporting a local draft with a SHA-256 receipt.
+
+## Try the demo
+
+<img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
+
+1. Choose **Load internship example**. Optionally attach a Markdown file containing “Python required.”
+2. Press **Enter** or click the arrow to start. Use **Shift+Enter** for a new line.
+3. When Unstuck asks which project to include, enter “I built a Python course project.” Select **Answer & resume**.
+4. Open the execution plan. Inspect the draft and verification receipt, then select **Download email draft**. Check that your project is mentioned.
+5. Open **Task history** from either screen to revisit a task. Press **Esc** to close the sidebar.
+
+The demo verifies a draft in the mock store. **No email is sent.** Use fictional details when testing.
+
+<br clear="right">
+
+## Sarvam integrations
+
+To enable live processing, set `SARVAM_API_KEY` in the backend environment and restart FastAPI. Keep `DEMO_MODE=true` to use real Sarvam models with simulated Gmail and Calendar. Live calls can consume credits and send your inputs to Sarvam.
+
+| Product | Role in the workflow |
+| --- | --- |
+| [Vision](backend/app/sarvam/vision.py) | Extracts text from PDFs, screenshots and photos. Plain text and Markdown are read locally. |
+| [Saaras](backend/app/sarvam/stt.py) | Transcribes a recorded or uploaded voice note for task intake. |
+| [105B](backend/app/sarvam/llm.py) | Extracts structured requirements and helps prepare application material. |
+| [Prism](backend/app/sarvam/prism.py) | Classifies the practical blocker. Python code controls execution and approval rules. |
+| [Bulbul](backend/app/sarvam/tts.py) | Generates a spoken completion briefing. Offline mode shows a text summary. |
+
+**Voice input** requires a live key. On localhost or HTTPS, select **Record voice note**, allow microphone access, speak for up to 25 seconds and stop. Preview the clip, then press the arrow to submit it. Recording alone does not start transcription. You can also upload WAV, MP3, M4A, OGG, WebM or FLAC. The attachment limit is 10 MB per file.
+
+If recording works but submission fails, check [the backend key status](http://127.0.0.1:8000/api/health). The **Demo mode** badge describes Google services and can appear while Sarvam is active.
+
+## How a task moves through the system
+
+~~~mermaid
+flowchart TD
+    A[Next.js chat] --> B[FastAPI intake and extraction]
+    B --> C[Build a plan with dependencies]
+    C --> D[Run ready steps and classify the blocker]
+    D -->|Missing detail| E[Save progress and ask a question]
+    E -->|User replies| D
+    D -->|Real Google action| F[Review and approve]
+    F -->|Approved| G[Create draft or calendar event]
+    D -->|Demo mode| G
+    G --> H[Read back the result and record a receipt]
+    H -->|Verified| I[Show result and completion briefing]
+    D <--> J[(SQLite task history)]
+~~~
+
+The [planner](backend/app/agent/planner.py) builds an application-specific plan. The [execution loop](backend/app/agent/loop.py) uses [stored state](backend/app/db/store.py) to resume work. An extracted deadline can add a calendar step. See the [interactive API reference](http://127.0.0.1:8000/docs) for request formats.
+
+## Configuration and limits
+
+| Setting | Purpose |
+| --- | --- |
+| `DEMO_MODE` | Defaults to `true`. With no Sarvam key, use text, TXT or Markdown. |
+| `SARVAM_API_KEY` | Backend only. Required for live models, voice, PDF and image intake. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Required for real Google actions with `DEMO_MODE=false`. OAuth scopes are `gmail.compose` and `calendar.events`. |
+| `DATABASE_URL` | Defaults to `sqlite:///./unstuck.db` relative to the backend process working directory. |
+| `NEXT_PUBLIC_API_URL` | Browser API base. Defaults to `http://127.0.0.1:8000`. Set before starting or building Next.js. |
+| `UNSTUCK_API_ORIGIN` | Next.js proxy target when the browser base is `/api/backend`. Defaults to the local backend on port 8000. |
+
+Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.env.example) for backend settings.
+
+This is a single-instance prototype. Task history and saved facts are shared. Use a private environment until authentication and per-user isolation are in place. Real Google mode can create drafts and calendar events after approval. Email sending is unsupported. No public deployment is verified.
+
+## Tests and delivery
+
+Run the backend regression suite from the activated environment.
+
+~~~sh
+cd backend
+python -m unittest tests.test_workflow tests.test_workflow_safety -v
+~~~
+
+| Local check | Result |
+| --- | --- |
+| Backend workflow and safety suite | 25 tests passed |
+| Next.js production build and type checks | Passed |
+| [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
+| Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |
+
+The [GitHub Actions workflow](.github/workflows/verify.yml) runs without provider credentials. It also exercises the [review screen](frontend/tests/golden-path.cjs) five times. Successful main builds package the source and compiled frontend as a commit-specific artifact. Packaging does not deploy the app.
+
+To run an extracted artifact, start FastAPI as above, then run `npm ci` and `npm run start -- --hostname 127.0.0.1 --port 3000` in the extracted frontend directory. The packaged UI proxies requests to port 8000.
