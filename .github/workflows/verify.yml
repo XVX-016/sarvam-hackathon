@@ -53,6 +53,7 @@ jobs:
           trap 'kill "$backend" "$frontend" 2>/dev/null || true' EXIT
           curl --retry 20 --retry-connrefused --retry-delay 1 --fail -sS http://127.0.0.1:3000/api/backend/health
           node frontend/tests/workflow.cjs || { cat "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/frontend.log"; exit 1; }
+          node frontend/tests/golden-path.cjs || { cat "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/frontend.log"; exit 1; }
       - name: Package tested production build
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
