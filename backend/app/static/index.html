@@ -45,7 +45,7 @@ async function request(url,opt={}){const r=await fetch(url,opt);if(!r.ok){const 
 function json(body){return {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}}
 function notice(text,error=false){$("status").textContent=text;$("status").className=error?"error":""}
 function el(tag,text,parent){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
-async function run(btn,fn){if(busy)return;busy=true;btn.disabled=true;notice("Working…");try{await fn();notice("Ready.")}catch(e){notice(e.message,true)}finally{busy=false;btn.disabled=false}}
+async function run(btn,fn){if(busy)return;busy=true;document.querySelectorAll("button").forEach(b=>b.disabled=true);notice("Working…");try{await fn();notice("Ready.")}catch(e){notice(e.message,true)}finally{busy=false;document.querySelectorAll("button").forEach(b=>b.disabled=false)}}
 async function reload() {
   const tasks = await request("/api/tasks");
   const history = $("tasklist");
