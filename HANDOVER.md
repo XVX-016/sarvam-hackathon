@@ -1,4 +1,4 @@
-﻿# Unstuck handover
+# Unstuck handover
 
 Unstuck helps people move stalled administrative work forward. The current demo reads a synthetic internship brief, identifies a practical blocker, asks for the missing detail, prepares application material, and exposes a verified draft and completion briefing.
 
@@ -11,9 +11,7 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 | Workflow | [Intake](backend/app/api/tasks.py), [planner](backend/app/agent/planner.py), [executor](backend/app/agent/loop.py), and [approvals](backend/app/api/approvals.py). Review workspace routes live in [workflow.py](backend/app/workflow.py): `/`, `/api/health`, `/api/tasks/*`, and `/api/ingest/*`. |
 | State | [SQLite models](backend/app/db/models.py) and [store](backend/app/db/store.py) |
 | Provider tools | [Sarvam adapters](backend/app/sarvam/) and [tool registry](backend/app/tools/__init__.py) |
-| Delivery | [GitHub Actions](.github/workflows/verify.yml), [setup](README.md), and [implementation report](REPORT.md) |
-
-Use the Next.js and FastAPI paths above for new work. The earlier single-page prototype merged in [PR #1](https://github.com/XVX-016/sarvam-hackathon/pull/1) remains in the tree as reference code. [PR #2](https://github.com/XVX-016/sarvam-hackathon/pull/2) integrated the active workflow and CI. [PR #3](https://github.com/XVX-016/sarvam-hackathon/pull/3) carries the reviewed UI and this handover.
+| Delivery | [GitHub Actions](.github/workflows/verify.yml), [README](README.md), and [implementation report](REPORT.md) |
 
 ## What runs today
 
@@ -26,25 +24,31 @@ Use the Next.js and FastAPI paths above for new work. The earlier single-page pr
 
 ## Verification and delivery
 
-- Upstream [CI run 51951789612](https://github.com/XVX-016/sarvam-hackathon/actions/runs/51951789612) passed backend regressions, production frontend build, desktop and mobile Chromium acceptance, and delivery of the main-branch artifact at `ed1aa34`.
-- The current backend suite has 18 tests: 8 workflow route tests and 10 safety tests. From `backend/`, run `python -m unittest tests.test_workflow tests.test_workflow_safety -v`. CI runs both modules in the backend step. Run `npm ci` and `npm run build` from `frontend/`.
-- `DEMO_MODE=true python tests/test_golden_path.py` from `backend/` printed `GOLDEN PATH OK` on commit `fc1cfcb`. The script uses the live 105B extraction path when `SARVAM_API_KEY` is set in `.env` and mocks Gmail and Calendar. The calendar step now waits for the user's answer, so the script checks it as `pending` while blocked and `done` after resume.
-- Live synthetic acceptance exercised all five Sarvam products, including a Bulbul WAV uploaded back through Saaras. Google was mocked. Five Indian languages returned valid 105B extraction results. Kannada needed a second sample to verify native-script output. This was smoke coverage rather than five complete live workflows.
-- CI requires no provider secrets. A successful main run publishes a commit-addressed bundle with backend source and the compiled frontend. Follow the README to start or roll back a bundle.
+- CI: `.github/workflows/verify.yml` runs backend tests, frontend build, and browser tests (desktop and mobile Chromium, plus the 5-run review golden path).
+- Backend suite: 25 tests in `tests/test_workflow.py` and `tests/test_workflow_safety.py` (Hindi/Hinglish, prompt injection, missing deadline, Gmail failure, duplicate upload/cache). Run from `backend/`: `DEMO_MODE=true python -m unittest tests.test_workflow tests.test_workflow_safety -v`.
+- Golden path: `cd backend && DEMO_MODE=true python tests/test_golden_path.py` prints `GOLDEN PATH OK`. Calendar event is created while the task is blocked (`depends_on: []`).
+- Frontend: `cd frontend && npm ci && npm run build` passes. Proxy defaults to `http://127.0.0.1:8000` when `UNSTUCK_API_ORIGIN` is unset.
+- Playwright: `frontend/tests/workflow.cjs` (390 and 1280 px) and `frontend/tests/golden-path.cjs` (5 runs) pass locally and in CI.
+- Live demo: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Both report `demo_mode: true` on `/health`.
+- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions). Raw recording removed; only the final mp4 is committed.
 
-## Checkpoint 2 and next owner actions
+## Done
 
-- Submit the checkpoint write-up and the 15-second recording of live Vision extraction. Both files are on the review workstation under `Unstuck-Checkpoint-2/`. The recording uses a synthetic brief and can be shared with organizers.
-- The write-up explains the problem, the Sarvam product, what it does, and how FastAPI connects the extraction to the Next.js evidence view. Checkpoint submission and awarded points have not been verified.
-- Public deployment is pending. Render access was unavailable. Use an authorized host with an access gate for task data and durable storage if persistence is required. Render free service storage can reset on restart. Keep all provider keys in the host secret store and rotate any key previously shared in chat.
-- Run live Google OAuth acceptance with a test account before claiming real email or Calendar verification. Reusable workflows, GitHub actions, full multilingual acceptance, and final submission are still open.
+- Calendar dependency fix (calendar runs while blocked).
+- Next.js proxy default.
+- UI states, demo badge, blocker and result cards, polling, loading/error states.
+- Playwright golden-path test and CI integration.
+- Language and safety regression tests.
+- Review workspace busy-race fixes.
+- README with live links, deploy table, tests.
+- Public Vercel + Render deployment (manual, dashboard).
+- Demo video recorded and converted.
 
-## What is left to do
+## Not done / needs the user
 
-1. **Live Google check:** add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN` to `.env`, set `DEMO_MODE=false`, and create one real Gmail draft and one Calendar event. Nothing in this path has been run with real Google credentials yet.
-2. **Public demo link:** deploy the backend and frontend on an authorized host with an access gate, durable storage, and secrets in the host secret store. Not started.
-3. **Demo video and submission:** record the short demo with synthetic data, make the seven build posts, update the leaderboard, and submit through Discord. The checkpoint write-up and 15-second Vision clip are prepared under `Unstuck-Checkpoint-2/` on the review workstation, but submission and points are unverified.
-4. **Optional P1 features:** GitHub repo and issue tools, task debt ranking, meeting recordings, security audits, workflow compilation, and inbox-wide triage. None are built.
-5. **Full multilingual check:** live smoke tests covered all five Indian languages, but no end-to-end workflow has been run in Hindi, Tamil, Telugu, Kannada, or Malayalam. The review workspace currently supports `en-IN` to `ml-IN` in live mode; the older agent tool path was checked in English only.
-6. **Product feedback:** send one accepted feedback note to Sarvam. A draft is in [docs/submission-checklist.md](docs/submission-checklist.md).
-7. **Frontend check after the mount:** the Next.js build and Chromium test were not rerun after mounting `workflow.APP`; CI will run them on the next push.
+1. Render still has `SARVAM_API_KEY` set, so the live demo runs live Sarvam in demo mode. Decide whether to remove the key for an offline-only demo.
+2. Live Google OAuth acceptance has not been run. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN` to `.env`, set `DEMO_MODE=false`, and create one real Gmail draft and one Calendar event. Nothing in this path has been run with real Google credentials yet.
+3. No GitHub/Vercel/Render tokens were provided; deployments were done manually by the user.
+4. Optional P1 features (GitHub repo/issue tools, task debt ranking, meeting recordings, security audits, workflow compilation, inbox-wide triage) are not built.
+5. Full multilingual end-to-end workflows in Hindi, Tamil, Telugu, Kannada, Malayalam have not been run.
+6. Product feedback note to Sarvam is drafted in `docs/submission-checklist.md` but not sent.
