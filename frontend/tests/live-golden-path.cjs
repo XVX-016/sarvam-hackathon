@@ -4,6 +4,16 @@ const { chromium } = require(process.env.UNSTUCK_PLAYWRIGHT || "playwright-core"
 const BASE = process.env.UNSTUCK_TEST_URL || "https://unstuck-beta.vercel.app/";
 const RUNS = 5;
 
+function decodeBody(email) {
+  const cut = email.indexOf("\r\n\r\n");
+  return email
+    .slice(cut >= 0 ? cut + 4 : 0)
+    .replace(/=\r?\n/g, "")
+    .replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\r\n/g, "\n")
+    .trim();
+}
+
 async function runOnce(browser, run) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
@@ -26,9 +36,12 @@ async function runOnce(browser, run) {
     await page.getByText("Verified receipt").first().waitFor();
     const response = await page.request.get(new URL(await link.getAttribute("href"), page.url()).href);
     assert.equal(response.ok(), true);
-    const email = await response.text();
-    assert.match(email, new RegExp(`run ${run}:`));
-    assert.match(email, /Python Engineering Intern at Northstar Labs/);
+    const rawEmail = await response.text();
+    assert.match(rawEmail, /Python Engineering Intern at Northstar Labs/);
+    const draft = page.locator("details.result-card", { hasText: "Gmail draft result" }).locator("pre");
+    const draftBody = (await draft.innerText()).replace(/\r\n/g, "\n").trim();
+    assert.ok(draftBody.length > 100);
+    assert.equal(decodeBody(rawEmail), draftBody);
 
     await page.getByRole("button", { name: "Task history" }).click();
     const history = page.getByRole("dialog", { name: "Task history" });
