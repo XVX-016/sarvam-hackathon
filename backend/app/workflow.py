@@ -291,6 +291,30 @@ async def voice(file: UploadFile = File(...)):
         raise service_error("Voice ingestion", e) from e
 
 
+@APP.post("/api/tasks/{task_id}/recording")
+async def recording(task_id: str, file: UploadFile = File(...)):
+    task = get(task_id)
+    data = await bounded(file)
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        filename = "meeting.wav"
+    elif data.startswith(b"fLaC"):
+        filename = "meeting.flac"
+    elif data.startswith(b"OggS") and b"OpusHead" in data[:256]:
+        filename = "meeting.opus"
+    else:
+        raise HTTPException(415, "WAV, FLAC or Ogg Opus required")
+    try:
+        transcript = await run_in_threadpool(sarvam.transcribe, filename, data)
+    except Exception as e:
+        raise service_error("Meeting recording", e) from e
+    now = datetime.now(timezone.utc).isoformat()
+    task["recording_transcript"] = transcript
+    task["updated_at"] = now
+    task.setdefault("history", []).append({"event": "recording_transcribed", "at": now})
+    put(task)
+    return {"transcript": transcript}
+
+
 @APP.post("/api/tasks/{task_id}/speak")
 def speak(task_id:str):
     task=get(task_id)
