@@ -9,7 +9,7 @@ a { color: inherit; text-decoration: none; }
 .brand span { color: #b9bdc4; font-weight: 400; }
 .demo-badge, .status { border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; font-size: 12px; white-space: nowrap; background: #191919; color: #ccc; }
 .workspace { width: min(850px,92%); margin: 0 auto 80px; }
-.orbit { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; fill: none; stroke: #c8cbd0; stroke-width: .002; opacity: .19; mask-image: radial-gradient(ellipse, transparent 12%, black 75%); }
+.orbit { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; fill: none; stroke: #c8cbd0; stroke-width: .0026; opacity: .22; mask-image: radial-gradient(ellipse, transparent 12%, black 75%); }
 .intake { text-align: center; min-height: calc(100svh - 84px); display: flex; flex-direction: column; justify-content: center; padding: 48px 0 12vh; }
 .intake form { width: min(100%,740px); margin: 0 auto; box-shadow: 0 24px 80px #0009; }
 .intake .primary { margin-left: auto; padding: 0; width: 44px; height: 44px; }
@@ -21,7 +21,7 @@ body:has(#history[open]) { overflow: hidden; }
 .drawer-content button { font-size: 21px; line-height: 1; }
 .task-history a { flex-direction: column; align-items: start; gap: 8px; }
 .task .panel { background: #090909f5; padding: clamp(14px,3vw,30px); border-radius: 18px; }
-@keyframes orbit { to { transform: rotate(14deg) scale(1.13); stroke-dashoffset: -12; } }
+@keyframes orbit { to { transform: rotate(18deg) scale(1.09); } }
 h1 { letter-spacing: -.055em; line-height: 1.09; font-weight: 600; }
 .intake h1 { font-size: clamp(36px,5vw,56px); margin: 20px auto 14px; text-wrap: balance; }
 .subtitle { color: var(--muted); font-size: 16px; margin: 0 auto 32px; text-wrap: balance; }
@@ -70,7 +70,7 @@ pre { font: inherit; width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #history[open] { animation: slide-in 200ms ease-out; }
-  .orbit { stroke-dasharray: 8 1.4; animation: orbit 34s ease-in-out infinite alternate; }
+  .orbit g { transform-origin: center; transform-box: view-box; animation: orbit 22s ease-in-out infinite alternate; }
   .intake, .chat-turn, .blocker-card, .result-card { animation: reveal 240ms ease-out both; }
   button, .upload, .receipt a { transition: background 180ms, border-color 180ms, transform 180ms; }
   button:active:enabled { transform: translateY(1px); }

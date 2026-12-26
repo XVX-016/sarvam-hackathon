@@ -20,9 +20,11 @@ function CriticalLine() {
   }
   return <svg className="orbit" viewBox="-3 -2 6 4" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><polyline id="trace" points={points.join(" ")} /></defs>
-    {Array.from({ length: 16 }, (_, i) => (
-      <use key={i} href="#trace" transform={`rotate(${i * 0.65}) scale(${1 + i * 0.006})`} />
-    ))}
+    <g>
+      {Array.from({ length: 16 }, (_, i) => (
+        <use key={i} href="#trace" transform={`rotate(${i * 0.65}) scale(${1 + i * 0.006})`} />
+      ))}
+    </g>
   </svg>;
 }
 

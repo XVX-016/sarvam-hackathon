@@ -13,6 +13,17 @@ async function main() {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
+      const orbit = page.locator(".orbit");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await orbit.evaluate(svg => {
+        const motion = svg.getAnimations({ subtree: true }).find(a => a.animationName === "orbit");
+        motion.pause();
+        motion.currentTime = motion.effect.getTiming().duration;
+      });
+      assert.deepEqual(await orbit.boundingBox(), { x: 0, y: 0, width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await orbit.evaluate(svg => svg.getAnimations({ subtree: true }).length), 0);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.getByRole("button", { name: "Task history" }).click();
       const history = page.getByRole("dialog", { name: "Task history" });
       await history.waitFor();
