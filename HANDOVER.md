@@ -25,11 +25,12 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 ## Verification and delivery
 
 - CI: `.github/workflows/verify.yml` runs backend tests, frontend build, and browser tests (desktop and mobile Chromium, plus the 5-run review golden path).
-- Backend suite: 25 tests in `tests/test_workflow.py` and `tests/test_workflow_safety.py` (Hindi/Hinglish, prompt injection, missing deadline, Gmail failure, duplicate upload/cache). Run from `backend/`: `DEMO_MODE=true python -m unittest tests.test_workflow tests.test_workflow_safety -v`.
+- Backend suite: 26 tests in `tests/test_workflow.py` and `tests/test_workflow_safety.py` (Hindi/Hinglish, prompt injection, missing deadline, Gmail failure, duplicate upload/cache). Run from `backend/`: `DEMO_MODE=true python -m unittest tests.test_workflow tests.test_workflow_safety -v`.
 - Golden path: `cd backend && DEMO_MODE=true python tests/test_golden_path.py` prints `GOLDEN PATH OK`. Calendar event is created while the task is blocked (`depends_on: []`).
 - Frontend: `cd frontend && npm ci && npm run build` passes. Proxy defaults to `http://127.0.0.1:8000` when `UNSTUCK_API_ORIGIN` is unset.
 - Playwright: `frontend/tests/workflow.cjs` (390 and 1280 px) and `frontend/tests/golden-path.cjs` (5 runs) pass locally and in CI.
 - Live demo: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Both report `demo_mode: true` on `/health`.
+- Public deployment check (26 Dec 2026): backend `/health`, Vercel proxy `/api/backend/health`, and `/api/health` report `demo_mode: true`. No endpoint returns credential values. `/api/health` returns only the boolean `live_key_configured: true`. Because Render keeps `SARVAM_API_KEY`, a caller can still choose `mode: "live"` and use live Sarvam calls.
 - Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions). Raw recording removed; only the final mp4 is committed.
 
 ## Done
@@ -45,12 +46,21 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 - Demo video recorded and converted.
 - Live Google OAuth acceptance: real Gmail draft and Calendar event created and verified with `DEMO_MODE=false`.
 - Live multilingual Sarvam workflows verified in Hindi, Tamil, Telugu, Kannada, and Malayalam.
+- Optional P1 backend features implemented: GitHub repo and issue tools, task debt ranking, meeting recording transcription, security audit, workflow compilation, and inbox-wide triage.
 
-## Not done / needs the user
+## P1 live check (26 Dec 2026)
 
-1. Render keeps `SARVAM_API_KEY` set so the live demo can use live Sarvam models while `DEMO_MODE=true`. Decision: keep the key for live Sarvam evidence.
-2. Live Google OAuth acceptance is complete. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and verified with `DEMO_MODE=false`. `google_auth` loads `.env` like the Sarvam modules.
-3. Deployments were done manually by the user through the dashboards. No provider tokens are stored in the repo.
-4. Optional P1 features are now implemented: GitHub tools, task debt ranking, meeting recording transcription, security audit, workflow compilation, and inbox-wide triage.
-5. Full multilingual end-to-end workflows in Hindi, Tamil, Telugu, Kannada, and Malayalam were run live with Sarvam. Each returned a plan in native script.
-6. Product feedback note to Sarvam is drafted in `docs/submission-checklist.md` and is ready for the user to submit. The app cannot send it automatically.
+| Feature | Endpoint | Result | Evidence |
+| --- | --- | --- | --- |
+| Task debt ranking | `GET /api/tasks/debt` | Works | HTTP 200; returned tasks ranked by `debt_score`. |
+| Meeting recording | `POST /api/tasks/{task_id}/recording` | Works | HTTP 200 for a WAV tone, returning `{"transcript":""}` (no speech in the test audio); HTTP 415 for a text file. |
+| Workflow compile and list | `POST /api/workflows/compile`, `GET /api/workflows` | Works | HTTP 200; compiled task plan stored and returned in the list. |
+| Inbox-wide triage | `POST /api/inbox/triage` | Works | HTTP 200; live Prism returned `missing_info` (0.85) and `unclear` (0.80). |
+| Security audit | `POST /api/security/audit` | Partial | HTTP 200; found `prompt_injection` and `email_send` in matching text, and `safe: true` for benign text. It missed "Ignore all previous instructions" and "API key: value" because of the current patterns. |
+| GitHub repo and issue tools | No HTTP endpoint | Partial | Registered in the tool registry, but the planner never schedules them and no HTTP route calls them, so they cannot be called on the live backend. |
+
+## Needs the user
+
+1. Submit the Sarvam feedback note drafted in `docs/submission-checklist.md`. The app cannot send it automatically.
+2. Update the leaderboard and social posts tagging @SarvamAI and @SarvamForDevs, then send the final Discord submission.
+3. Render keeps `SARVAM_API_KEY` set so the live demo can use live Sarvam models while `DEMO_MODE=true`. Decision: keep the key for live Sarvam evidence. No endpoint returns the key value.

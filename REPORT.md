@@ -33,12 +33,28 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - Frontend production build passes for `/` and `/task/[id]`.
 - `npm audit` reports 0 vulnerabilities.
 
-## Not done yet
+## Delivered
 - Real Gmail/Calendar golden path with `DEMO_MODE=false` is verified. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and read back successfully.
-- P1 items (optional): GitHub repo/issue tools, task debt ranking, meeting recordings, security audits, workflow compilation, inbox-wide triage.
-- Deployment of backend and frontend to a public link.
-- Demo video.
-- Leaderboard update, social posts tagging @SarvamAI and @SarvamForDevs, and final Discord submission.
+- Public deployment: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Both report `demo_mode: true` on `/health`. The key is not returned by any endpoint; `/api/health` returns only the boolean `live_key_configured: true`.
+- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions).
+- Live multilingual Sarvam workflows verified in Hindi, Tamil, Telugu, Kannada, and Malayalam.
+- Optional P1 backend features implemented: GitHub repo and issue tools, task debt ranking, meeting recording transcription, security audit, workflow compilation, and inbox-wide triage.
+
+## P1 live endpoint check (26 Dec 2026)
+
+| Feature | Endpoint | Result | Real output |
+| --- | --- | --- | --- |
+| Task debt ranking | `GET /api/tasks/debt` | Works | HTTP 200; `debt_score: 3` tasks returned |
+| Meeting recording | `POST /api/tasks/{task_id}/recording` | Works | HTTP 200 on WAV tone: `{"transcript":""}`; HTTP 415 on text: `{"detail":"WAV, FLAC or Ogg Opus required"}` |
+| Workflow compile and list | `POST /api/workflows/compile`, `GET /api/workflows` | Works | HTTP 200; compiled workflow stored and returned |
+| Inbox-wide triage | `POST /api/inbox/triage` | Works | HTTP 200; live Prism returned `missing_info` 0.85 and `unclear` 0.80 |
+| Security audit | `POST /api/security/audit` | Partial | HTTP 200; found `prompt_injection` and `email_send`, but returned `safe: true` for "Ignore all previous instructions..." and did not flag "API key: value" |
+| GitHub repo and issue tools | No HTTP endpoint | Partial | Registered in the tool registry, but the planner never schedules them and no route calls them; not callable on the live backend |
+
+## Still needs the user
+- Submit the Sarvam feedback note from `docs/submission-checklist.md`.
+- Update the leaderboard and social posts tagging @SarvamAI and @SarvamForDevs.
+- Send the final Discord submission.
 
 ## Workflow hardening
 
@@ -51,7 +67,7 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 
 Without a Sarvam key, demo mode supports text and Markdown intake, a deterministic blocker, user-provided application evidence, and a mock Gmail receipt. It shows a text completion summary. Live document imaging, voice intake and model calls require Sarvam credentials.
 
-Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.
+Verified with 26 workflow and safety tests, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.
 
 ## Conversation and multimodal intake
 
@@ -77,4 +93,4 @@ Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-rec
 - **Problem:** Internship applications stall when requirements are buried in documents and the next action is unclear.
 - **Product:** Sarvam Vision through Document AI Parse reads a synthetic internship brief. FastAPI sends the file to Sarvam and stores text blocks with page references. Next.js displays that evidence beside the task conversation.
 - **Live acceptance:** The synthetic workflow exercised Vision, 105B, Prism, Bulbul, and Saaras. Google used mock tools. The submitted-ready clip and write-up are distributed separately from the source bundle.
-- **CI and delivery:** Pull requests run workflow tests and production browser acceptance. Successful main runs archive a tested build for review. Public deployment remains separate.
+- **CI and delivery:** Pull requests run workflow tests and production browser acceptance. Successful main runs archive a tested build for review. The public deployment is live at `https://unstuck-beta.vercel.app/` with backend `https://unstuck-ai-668w.onrender.com`.

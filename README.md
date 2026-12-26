@@ -105,7 +105,7 @@ The [planner](backend/app/agent/planner.py) builds an application-specific plan.
 | `NEXT_PUBLIC_API_URL` | Browser API base. Defaults to `http://127.0.0.1:8000`. Set before starting or building Next.js. |
 | `UNSTUCK_API_ORIGIN` | Next.js proxy target when the browser base is `/api/backend`. Defaults to the local backend on port 8000. |
 
-Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.env.example) for backend settings.
+Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.env.example) for backend settings. No endpoint returns credential values. `/api/health` returns only a boolean `live_key_configured` flag.
 
 **Public demo deployment**
 
@@ -115,6 +115,19 @@ Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.e
 | Vercel (frontend) | `frontend` | `npm ci && npm run build` | Next.js default | `NEXT_PUBLIC_API_URL=/api/backend`, `UNSTUCK_API_ORIGIN=https://unstuck-ai-668w.onrender.com` |
 
 Deploy Render first so the Vercel rewrite has the backend URL at build time. Keep both provider keys in the host secret store, never in the repo.
+
+**Optional P1 backend features**
+
+These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`. They do not appear in the Next.js demo flow.
+
+| Feature | Endpoint | Live check (26 Dec 2026) |
+| --- | --- | --- |
+| Task debt ranking | `GET /api/tasks/debt` | Works: HTTP 200, ranked by `debt_score` |
+| Meeting recording | `POST /api/tasks/{task_id}/recording` | Works: HTTP 200 for a WAV file (empty transcript for a tone); HTTP 415 for a text file |
+| Workflow compile and list | `POST /api/workflows/compile`, `GET /api/workflows` | Works: HTTP 200, stored and returned |
+| Inbox-wide triage | `POST /api/inbox/triage` | Works: HTTP 200, live Prism labels returned |
+| Security audit | `POST /api/security/audit` | Partial: found standard phrases, but missed "Ignore all previous instructions" and "API key: value" |
+| GitHub repo and issue tools | No HTTP endpoint | Partial: registered as tools, but no planner step or route calls them |
 
 **Limitations:** this is a single-instance prototype. Task history and saved facts are shared, and there is no login or per-user isolation. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Real Google mode can create drafts and calendar events after approval, but email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
 
@@ -136,6 +149,8 @@ python -m unittest tests.test_workflow tests.test_workflow_safety -v
 | Live demo checks | Backend `/health`, Vercel proxy `/api/backend/health`, and both Chromium flows passed on 26 Dec 2026 |
 | GitHub Actions CI | Green on commit `46191ba` and the commits before it |
 | Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |
+| Public deployment check | Backend `/health`, Vercel proxy `/api/backend/health`, and `/api/health` report `demo_mode: true`; no credential values are returned |
+| P1 live endpoint check | Debt, recording, workflow compile/list, and inbox triage returned HTTP 200; security audit and GitHub tools are partial as listed above |
 
 The [GitHub Actions workflow](.github/workflows/verify.yml) runs without provider credentials. It also exercises the [review screen](frontend/tests/golden-path.cjs) five times. Successful main builds package the source and compiled frontend as a commit-specific artifact. Packaging does not deploy the app.
 
