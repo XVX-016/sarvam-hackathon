@@ -5,6 +5,9 @@ from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
 
+# Owner ID for rows created before sign-in existed. No user can read these rows.
+LEGACY_USER = "legacy"
+
 
 def new_id():
     return str(uuid.uuid4())
@@ -13,6 +16,7 @@ def new_id():
 class Task(Base):
     __tablename__ = "tasks"
     id = Column(String, primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, default=LEGACY_USER, index=True)
     goal = Column(Text, nullable=False)
     deadline = Column(String, nullable=True)
     status = Column(String, default="new")
@@ -44,6 +48,7 @@ class Step(Base):
 class Blocker(Base):
     __tablename__ = "blockers"
     id = Column(String, primary_key=True, default=new_id)
+    user_id = Column(String, nullable=False, default=LEGACY_USER, index=True)
     task_id = Column(String, ForeignKey("tasks.id"), nullable=False)
     step_id = Column(String, ForeignKey("steps.id"), nullable=True)
     type = Column(String, nullable=False)
@@ -57,6 +62,7 @@ class Blocker(Base):
 
 class Fact(Base):
     __tablename__ = "facts"
+    user_id = Column(String, primary_key=True, default=LEGACY_USER)
     key = Column(String, primary_key=True)
     value = Column(Text, nullable=False)
     source = Column(String, nullable=False)

@@ -2,11 +2,12 @@ import os,tempfile,unittest
 from pathlib import Path
 temp=tempfile.TemporaryDirectory()
 os.environ["UNSTUCK_DATA_DIR"]=temp.name
+os.environ["UNSTUCK_LOCAL_AUTH"]="true"
 from app.main import app as APP
 from fastapi.testclient import TestClient
 class Tests(unittest.TestCase):
     def test_local_demo_export_and_receipt(self):
-        c=TestClient(APP)
+        c=TestClient(APP, headers={"X-User-Id": "test-user-a"})
         r=c.post("/api/tasks",json={"text":"Prepare internship application","mode":"demo"}); self.assertEqual(r.status_code,200)
         task=r.json(); self.assertEqual(task["status"],"awaiting_approval")
         path="/api/tasks/"+task["id"]
@@ -18,21 +19,21 @@ class Tests(unittest.TestCase):
         self.assertIn(task["id"],[t["id"] for t in c.get("/api/tasks").json()])
         self.assertEqual(c.post("/api/tasks",json={"text":"test","mode":"fake"}).status_code,400)
     def test_home_and_health(self):
-        c=TestClient(APP)
+        c=TestClient(APP, headers={"X-User-Id": "test-user-a"})
         self.assertEqual(c.get("/").status_code,200)
         self.assertEqual(c.get("/api/health").json()["status"],"ok")
 
     def test_internship_resumes_and_exports_unicode(self):
         import hashlib
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         task = client.post("/api/tasks", json={
             "text": "I need to apply for this internship, but I keep putting it off.\n[role.txt]\nPython required."
         }).json()
         path = "/api/tasks/" + task["id"]
         self.assertEqual(task["status"], "blocked")
         self.assertEqual(client.post(path + "/approve", json={"draft": "Early"}).status_code, 409)
-        reopened = TestClient(APP)
+        reopened = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         self.assertEqual(reopened.post(path + "/resume", json={"text": " "}).status_code, 422)
         details = "Python internship. Completed a Python project. Name: अनया."
         ready = reopened.post(path + "/resume", json={"text": details}).json()
@@ -53,7 +54,7 @@ class Tests(unittest.TestCase):
     def test_live_plan_validation_and_language_forwarding(self):
         from unittest.mock import patch
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         draft = {"title": "Application", "steps": ["Review"], "draft": "",
                  "missing": ["Role requirements"]}
         with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
@@ -75,7 +76,7 @@ class Tests(unittest.TestCase):
     def test_uploads_validate_before_calling_sarvam(self):
         from unittest.mock import patch
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         doc = "/api/ingest/document"
         voice = "/api/ingest/voice"
         with patch("app.workflow.sarvam.document", return_value="Extracted") as document,                 patch("app.workflow.sarvam.transcribe", return_value="Spoken") as transcribe:
@@ -110,7 +111,7 @@ class Tests(unittest.TestCase):
         from unittest.mock import patch
 
         with patch("app.workflow.sarvam.document") as document:
-            client = TestClient(APP)
+            client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
             route = "/api/ingest/document"
             message = "Subject: Internship\n\nPython required. संपर्क उपलब्ध है।"
             result = client.post(route, files={
@@ -126,7 +127,7 @@ class Tests(unittest.TestCase):
     def test_live_unavailability_is_actionable_and_preserves_state(self):
         from unittest.mock import patch
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         request = {"text": "Prepare application", "mode": "live"}
         count = len(client.get("/api/tasks").json())
         with patch.dict(os.environ, {"SARVAM_API_KEY": ""}):
@@ -146,7 +147,7 @@ class Tests(unittest.TestCase):
         from email.parser import BytesParser
         import hashlib
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         task = client.post("/api/tasks", json={"text": "Prepare an email"}).json()
         path = "/api/tasks/" + task["id"]
         self.assertEqual(client.get(path + "/artifact").status_code, 409)
@@ -168,7 +169,7 @@ class Tests(unittest.TestCase):
     def test_hindi_and_hinglish_live_inputs_forward_original_text(self):
         from unittest.mock import patch
 
-        client = TestClient(APP)
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
         plan = {"title": "आवेदन", "steps": ["समीक्षा करें"], "draft": "", "missing": ["विवरण"]}
         with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
                 patch("app.workflow.sarvam.blocker", return_value={"label": "missing_info", "probability": 0.9}) as blocker, \

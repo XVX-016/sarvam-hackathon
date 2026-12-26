@@ -2,10 +2,11 @@ from pathlib import Path
 import sqlite3, json, uuid, os, hashlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
+from .auth import current_user
 from .sarvam import adapters as sarvam
 from .tools.export import export_bytes
 
@@ -13,34 +14,49 @@ BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv("UNSTUCK_DATA_DIR",str(BASE.parent/"data")))
 DATA.mkdir(parents=True,exist_ok=True)
 APP=FastAPI(title="Unstuck | Byte_me")
+LEGACY_USER = "legacy"
+
+
+def _add_user_column(conn, table):
+    columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if "user_id" not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN user_id TEXT NOT NULL DEFAULT '{LEGACY_USER}'")
+
+
 @contextmanager
 def db():
     conn=sqlite3.connect(DATA/"tasks.sqlite3")
     conn.row_factory=sqlite3.Row
     try:
-        conn.execute("CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
-        conn.execute("CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, body TEXT NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, body TEXT NOT NULL)")
+        _add_user_column(conn, "tasks")
+        _add_user_column(conn, "workflows")
         yield conn
         conn.commit()
     finally: conn.close()
 
 def put(task):
-    with db() as c: c.execute("INSERT OR REPLACE INTO tasks VALUES (?,?)",(task["id"],json.dumps(task,ensure_ascii=False)))
+    with db() as c: c.execute("INSERT OR REPLACE INTO tasks (id, user_id, body) VALUES (?,?,?)",(task["id"],task["user_id"],json.dumps(task,ensure_ascii=False)))
     return task
 
-def get(task_id):
-    with db() as c: row=c.execute("SELECT body FROM tasks WHERE id=?",(task_id,)).fetchone()
+def get(task_id, user_id):
+    with db() as c: row=c.execute("SELECT body FROM tasks WHERE id=? AND user_id=?",(task_id,user_id)).fetchone()
     if not row: raise HTTPException(404,"Task not found")
     return json.loads(row["body"])
 
 
 def put_workflow(workflow):
-    with db() as c: c.execute("INSERT OR REPLACE INTO workflows VALUES (?,?)",(workflow["id"],json.dumps(workflow,ensure_ascii=False)))
+    with db() as c: c.execute("INSERT OR REPLACE INTO workflows (id, user_id, body) VALUES (?,?,?)",(workflow["id"],workflow["user_id"],json.dumps(workflow,ensure_ascii=False)))
     return workflow
 
 
-def workflows():
-    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM workflows ORDER BY rowid DESC")]
+def workflows(user_id):
+    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM workflows WHERE user_id=? ORDER BY rowid DESC",(user_id,))]
+
+
+def delete_workflow(workflow_id, user_id):
+    with db() as c: return c.execute("DELETE FROM workflows WHERE id=? AND user_id=?",(workflow_id,user_id)).rowcount == 1
 
 class TaskInput(BaseModel):
     text:str=Field(min_length=1,max_length=16000)
@@ -86,15 +102,15 @@ def index(): return FileResponse(BASE/"static"/"index.html")
 def health(): return {"status":"ok","live_key_configured":bool(os.getenv("SARVAM_API_KEY"))}
 
 @APP.get("/api/tasks")
-def tasks():
-    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM tasks ORDER BY rowid DESC")]
+def tasks(user: str = Depends(current_user)):
+    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM tasks WHERE user_id=? ORDER BY rowid DESC",(user,))]
 
 
 @APP.get("/api/tasks/debt")
-def task_debt():
+def task_debt(user: str = Depends(current_user)):
     now = datetime.now(timezone.utc)
     ranked = []
-    for task in tasks():
+    for task in tasks(user):
         try:
             created = datetime.fromisoformat(task.get("created_at", now.isoformat()))
         except ValueError:
@@ -116,7 +132,7 @@ def task_debt():
     return ranked
 
 @APP.post("/api/tasks")
-def create(task:TaskInput):
+def create(task:TaskInput, user: str = Depends(current_user)):
     if not task.text.strip():
         raise HTTPException(422, "Enter a task")
     if task.language not in sarvam.LANGUAGES or task.mode not in ("demo","live"):
@@ -138,12 +154,12 @@ def create(task:TaskInput):
                 "missing": ["Paste the internship requirements and the qualifications you want to include."],
             }
         now = datetime.now(timezone.utc).isoformat()
-        return put({"created_at":now,"updated_at":now,"history":[],"id":str(uuid.uuid4()),"mode":task.mode,"language":task.language,"input":task.text,"blocker":b,"plan":p,"status":"blocked" if p["missing"] else "awaiting_approval"})
+        return put({"created_at":now,"updated_at":now,"history":[],"id":str(uuid.uuid4()),"user_id":user,"mode":task.mode,"language":task.language,"input":task.text,"blocker":b,"plan":p,"status":"blocked" if p["missing"] else "awaiting_approval"})
     except Exception as e:
         raise service_error("Planning", e) from e
 
 @APP.post("/api/tasks/{task_id}/approve")
-def approve(task_id:str, approval:Approval):
+def approve(task_id:str, approval:Approval, user: str = Depends(current_user)):
     if not approval.draft.strip():
         raise HTTPException(422, "Enter a draft to approve")
     subject = approval.email_subject
@@ -151,7 +167,7 @@ def approve(task_id:str, approval:Approval):
         raise HTTPException(422, "Enter a subject on one line.")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        task = get(task_id)
+        task = get(task_id, user)
         if task["status"] == "done":
             return task
         if task["status"] != "awaiting_approval":
@@ -170,12 +186,12 @@ def approve(task_id:str, approval:Approval):
             receipt={"type": "local_email_draft" if subject is not None else "local_draft_export", "sha256": hashlib.sha256(actual).hexdigest(), "bytes": len(actual)},
         )
         task.setdefault("history", []).append({"event": "approved_export_verified", "at": now})
-        conn.execute("UPDATE tasks SET body=? WHERE id=?", (json.dumps(task, ensure_ascii=False), task_id))
+        conn.execute("UPDATE tasks SET body=? WHERE id=? AND user_id=?", (json.dumps(task, ensure_ascii=False), task_id, user))
     return task
 
 @APP.post("/api/tasks/{task_id}/resume")
-def resume(task_id:str, details:TaskInput):
-    task=get(task_id)
+def resume(task_id:str, details:TaskInput, user: str = Depends(current_user)):
+    task=get(task_id, user)
     if task["status"]!="blocked":raise HTTPException(409,"Only blocked tasks can resume")
     if not details.text.strip():
         raise HTTPException(422, "Enter the missing information")
@@ -204,8 +220,8 @@ def resume(task_id:str, details:TaskInput):
         task.setdefault("history", []).append({"event": "resumed", "at": now})
         with db() as conn:
             update = conn.execute(
-                "UPDATE tasks SET body=? WHERE id=? AND json_extract(body, '$.updated_at') IS ?",
-                (json.dumps(task, ensure_ascii=False), task_id, previous),
+                "UPDATE tasks SET body=? WHERE id=? AND user_id=? AND json_extract(body, '$.updated_at') IS ?",
+                (json.dumps(task, ensure_ascii=False), task_id, user, previous),
             )
             if not update.rowcount:
                 raise HTTPException(409, "Task changed. Reopen it and try again.")
@@ -228,8 +244,8 @@ def verified_artifact(task):
 
 
 @APP.get("/api/tasks/{task_id}")
-def task_details(task_id: str):
-    task = get(task_id)
+def task_details(task_id: str, user: str = Depends(current_user)):
+    task = get(task_id, user)
     if task["status"] == "done":
         try:
             verified_artifact(task)
@@ -240,8 +256,8 @@ def task_details(task_id: str):
 
 
 @APP.get("/api/tasks/{task_id}/artifact")
-def artifact(task_id: str):
-    task = get(task_id)
+def artifact(task_id: str, user: str = Depends(current_user)):
+    task = get(task_id, user)
     data = verified_artifact(task)
     email = task["receipt"]["type"] == "local_email_draft"
     filename = "unstuck-draft.eml" if email else "unstuck-draft.txt"
@@ -269,7 +285,7 @@ async def bounded(file: UploadFile):
 
 
 @APP.post("/api/ingest/document")
-async def doc(file: UploadFile = File(...)):
+async def doc(file: UploadFile = File(...), user: str = Depends(current_user)):
     filename = (file.filename or "document").replace("\\", "/").rsplit("/", 1)[-1]
     data = await bounded(file)
     if Path(filename).suffix.lower() in {".txt", ".md", ".eml"}:
@@ -296,7 +312,7 @@ async def doc(file: UploadFile = File(...)):
 
 
 @APP.post("/api/ingest/voice")
-async def voice(file: UploadFile = File(...)):
+async def voice(file: UploadFile = File(...), user: str = Depends(current_user)):
     data = await bounded(file)
     # shortcut: identify supported containers by header, probe codecs if intake expands.
     if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
@@ -314,8 +330,8 @@ async def voice(file: UploadFile = File(...)):
 
 
 @APP.post("/api/tasks/{task_id}/recording")
-async def recording(task_id: str, file: UploadFile = File(...)):
-    task = get(task_id)
+async def recording(task_id: str, file: UploadFile = File(...), user: str = Depends(current_user)):
+    task = get(task_id, user)
     data = await bounded(file)
     if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
         filename = "meeting.wav"
@@ -338,16 +354,17 @@ async def recording(task_id: str, file: UploadFile = File(...)):
 
 
 @APP.get("/api/workflows")
-def list_workflows():
-    return workflows()
+def list_workflows(user: str = Depends(current_user)):
+    return workflows(user)
 
 
 @APP.post("/api/workflows/compile")
-def compile_workflow(request: WorkflowCompile):
-    task = get(request.task_id)
+def compile_workflow(request: WorkflowCompile, user: str = Depends(current_user)):
+    task = get(request.task_id, user)
     plan = task.get("plan", {})
     compiled = {
         "id": str(uuid.uuid4()),
+        "user_id": user,
         "source_task": request.task_id,
         "title": plan.get("title", "Compiled workflow"),
         "steps": plan.get("steps", []),
@@ -358,7 +375,7 @@ def compile_workflow(request: WorkflowCompile):
 
 
 @APP.post("/api/inbox/triage")
-def inbox_triage(request: InboxTriage):
+def inbox_triage(request: InboxTriage, user: str = Depends(current_user)):
     results = []
     for email in request.emails:
         if not email.strip():
@@ -373,14 +390,14 @@ def inbox_triage(request: InboxTriage):
 
 
 @APP.post("/api/security/audit")
-def security_audit(request: SecurityAudit):
+def security_audit(request: SecurityAudit, user: str = Depends(current_user)):
     from app.tools import audit
     return audit.audit_text(request.text)
 
 
 @APP.post("/api/tasks/{task_id}/speak")
-def speak(task_id:str):
-    task=get(task_id)
+def speak(task_id:str, user: str = Depends(current_user)):
+    task=get(task_id, user)
     verified_artifact(task)
     try:
         summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]

@@ -28,6 +28,8 @@ if not os.environ.get("SARVAM_API_KEY"):
 
 # Force demo tools (mock Gmail/Calendar) and an isolated database for this run.
 os.environ["DEMO_MODE"] = "true"
+os.environ["UNSTUCK_LOCAL_AUTH"] = "true"
+TEST_USER = "test-user-a"
 TMP_DIR = tempfile.mkdtemp(prefix="unstuck_golden_")
 os.environ["DATABASE_URL"] = "sqlite:///" + (Path(TMP_DIR) / "golden.db").as_posix()
 
@@ -61,11 +63,11 @@ def main():
     mock_store.calendar_events.clear()
     created_files = []
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers={"X-User-Id": TEST_USER}) as client:
             health = client.get("/health")
             _check(health.status_code == 200 and health.json().get("status") == "ok", "/health is ok")
             for key, (value, source) in FACTS.items():
-                store.save_fact(key, value, source)
+                store.save_fact(key, value, source, TEST_USER)
 
             resp = client.post("/tasks", data={"text": JOB_POST.read_text(encoding="utf-8")})
             _check(resp.status_code == 200, "POST /tasks accepts the job post")

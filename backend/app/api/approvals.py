@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException, Form
+from fastapi import APIRouter, HTTPException, Form, Depends
+from app.auth import current_user
 from app.db import store
 from app.agent import loop
 
@@ -6,60 +7,58 @@ router = APIRouter()
 
 
 @router.post("/steps/{step_id}/approve")
-def approve_step(step_id: str, approved: bool = True):
+def approve_step(step_id: str, approved: bool = True, user: str = Depends(current_user)):
     from app.db.store import SessionLocal
-    from app.db.models import Step
+    from app.db.models import Step, Task
 
     with SessionLocal() as session:
-        step = session.get(Step, step_id)
-        if step is None:
+        row = session.query(Step.task_id).join(Task, Task.id == Step.task_id).filter(
+            Step.id == step_id, Task.user_id == user).first()
+        if row is None:
             raise HTTPException(404, "Step not found")
-        task_id = step.task_id
+        task_id = row[0]
 
     target = "approved" if approved else "rejected"
-    if not store.transition_step(step_id, "awaiting_approval", target):
+    if not store.transition_step(step_id, "awaiting_approval", target, user_id=user):
         raise HTTPException(409, "Step is no longer awaiting approval")
     if not approved:
-        store.update_task_status(task_id, "blocked")
+        store.update_task_status(task_id, user, "blocked")
         return {"status": "rejected"}
 
-    result = loop.run_task(task_id)
+    result = loop.run_task(task_id, user)
     return {"status": "approved", "task": result}
 
 
 @router.post("/blockers/{blocker_id}/answer")
-def answer_blocker(blocker_id: str, answer: str = Form(...)):
+def answer_blocker(blocker_id: str, answer: str = Form(...), user: str = Depends(current_user)):
     if not answer.strip() or len(answer) > 4000:
         raise HTTPException(422, "Enter a reply of up to 4,000 characters")
-    store.resolve_blocker(blocker_id, answer)
-    # find task via blocker
-    from app.db.store import SessionLocal
-    from app.db.models import Blocker
-    s = SessionLocal()
-    b = s.query(Blocker).filter(Blocker.id == blocker_id).first()
-    if not b:
-        s.close()
+    blocker = store.get_blocker(blocker_id, user)
+    if not blocker:
         raise HTTPException(404, "blocker not found")
-    task_id = b.task_id
-    step_id = b.step_id
-    s.close()
+    task_id = blocker["task_id"]
+    step_id = blocker["step_id"]
+    store.resolve_blocker(blocker_id, user, answer)
 
-    # save fact from answer if step is ask_user
     # also unblock the step
     if step_id:
         store.update_step(step_id, status="done", result={"answer": answer})
-    # save as fact (generic key)
 
-    result = loop.run_task(task_id)
+    result = loop.run_task(task_id, user)
     return {"status": "resumed", "task": result}
 
 
 @router.post("/tasks/{task_id}/run")
-def run_task(task_id: str):
-    result = loop.run_task(task_id)
+def run_task(task_id: str, user: str = Depends(current_user)):
+    if not store.get_task(task_id, user):
+        raise HTTPException(404, "Task not found")
+    result = loop.run_task(task_id, user)
     return result
 
 
 @router.get("/tasks/{task_id}/events")
-def task_events(task_id: str):
-    return store.get_task(task_id)
+def task_events(task_id: str, user: str = Depends(current_user)):
+    task = store.get_task(task_id, user)
+    if not task:
+        raise HTTPException(404, "Task not found")
+    return task

@@ -7,8 +7,8 @@ from app.agent import policy
 MAX_TURNS = policy.MAX_TURNS
 
 
-def _load(task_id):
-    return store.get_task(task_id)
+def _load(task_id, user_id):
+    return store.get_task(task_id, user_id)
 
 
 def _ready_indices(steps):
@@ -39,6 +39,7 @@ def _ready_indices(steps):
 def _build_ctx(task, steps, results, ingested_text, extracted):
     return {
         "task_id": task["id"],
+        "user_id": task.get("user_id"),
         "steps": steps,
         "results": results,
         "ingested_text": ingested_text,
@@ -47,8 +48,8 @@ def _build_ctx(task, steps, results, ingested_text, extracted):
     }
 
 
-def run_task(task_id):
-    task = _load(task_id)
+def run_task(task_id, user_id):
+    task = _load(task_id, user_id)
     if not task:
         return {"error": "not found"}
 
@@ -64,8 +65,8 @@ def run_task(task_id):
     ingested_text = "\n\n".join(part for part in [context.get("original_text"), *evidence] if part)
     extracted = context.get("extracted") or {"goal": task["goal"]}
 
-    store.update_task_status(task_id, "running")
-    task = _load(task_id)
+    store.update_task_status(task_id, user_id, "running")
+    task = _load(task_id, user_id)
 
     steps = task["steps"]
     results = {}  # index -> result dict
@@ -75,15 +76,15 @@ def run_task(task_id):
             results[i] = s["result"]
 
     for turn in range(MAX_TURNS):
-        task = _load(task_id)
+        task = _load(task_id, user_id)
         steps = task["steps"]
         ready = _ready_indices(steps)
         if not ready:
             statuses = {step["status"] for step in steps}
             if "awaiting_approval" in statuses:
-                store.update_task_status(task_id, "awaiting_approval")
+                store.update_task_status(task_id, user_id, "awaiting_approval")
             elif statuses & {"blocked", "failed", "rejected"}:
-                store.update_task_status(task_id, "blocked")
+                store.update_task_status(task_id, user_id, "blocked")
             break
 
         # if task already awaiting_approval/blocked from previous, stop
@@ -129,7 +130,7 @@ def run_task(task_id):
                 for j, st in enumerate(steps):
                     if st["tool"] == "tailor_resume" and results.get(j):
                         resume_text = results[j].get("resume_text", "")
-                facts = store.get_facts()
+                facts = store.get_facts(user_id)
                 user_email = ""
                 for k, v in facts.items():
                     if "email" in k.lower():
@@ -171,11 +172,11 @@ def run_task(task_id):
 
             # approval gate
             if risk == "high" and step["status"] != "approved":
-                if not store.transition_step(sid, "pending", "awaiting_approval", args=args):
+                if not store.transition_step(sid, "pending", "awaiting_approval", user_id=user_id, args=args):
                     continue
-                store.update_task_status(task_id, "awaiting_approval")
+                store.update_task_status(task_id, user_id, "awaiting_approval")
                 # stop loop; wait for approval
-                return _load(task_id)
+                return _load(task_id, user_id)
 
             # classify_blocker result -> skip ask_user if no blocker
             if tool == "classify_blocker":
@@ -205,13 +206,13 @@ def run_task(task_id):
                 res = execute(tool, args, ctx)
                 results[i] = res
                 store.update_step(sid, status="blocked", result=res, attempts=step.get("attempts", 0) + 1)
-                store.update_task_status(task_id, "blocked")
+                store.update_task_status(task_id, user_id, "blocked")
                 progressed = True
                 continue
 
             # execute
             attempts = step.get("attempts", 0)
-            if not store.transition_step(sid, step["status"], "running"):
+            if not store.transition_step(sid, step["status"], "running", user_id=user_id):
                 continue
             try:
                 res = execute(tool, args, ctx)
@@ -231,23 +232,23 @@ def run_task(task_id):
                     res = {"error": str(e)}
                     results[i] = res
                     store.update_step(sid, status="blocked", result=res, attempts=attempts)
-                    store.update_task_status(task_id, "blocked")
+                    store.update_task_status(task_id, user_id, "blocked")
                     progressed = True
 
         if not progressed:
             break
 
         # check completion
-        task = _load(task_id)
+        task = _load(task_id, user_id)
         steps = task["steps"]
         if all(s["status"] in ("done", "blocked", "failed", "skipped", "rejected") for s in steps):
             if any(s["status"] in ("blocked", "failed", "rejected") for s in steps):
-                store.update_task_status(task_id, "blocked")
+                store.update_task_status(task_id, user_id, "blocked")
             else:
-                store.update_task_status(task_id, "done")
+                store.update_task_status(task_id, user_id, "done")
             break
         if any(s["status"] == "awaiting_approval" for s in steps):
-            store.update_task_status(task_id, "awaiting_approval")
+            store.update_task_status(task_id, user_id, "awaiting_approval")
             break
 
-    return _load(task_id)
+    return _load(task_id, user_id)

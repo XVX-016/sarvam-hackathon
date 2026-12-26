@@ -28,7 +28,7 @@ Use the user's language for the goal and requirements. Never invent missing fact
 """
 
 
-def extract(text, extra_context=None):
+def extract(text, extra_context=None, user_id=None):
     if offline_demo():
         lines = text.strip().splitlines()
         fields = {}
@@ -43,7 +43,7 @@ def extract(text, extra_context=None):
         return {"goal": lines[0][:120] if lines else "Internship application",
                 "role": fields.get("role", "")[:120] or None, "deadline": deadline,
                 "missing": ["project or qualification you want to include"]}
-    facts = {key: value for key, value in get_facts().items() if not key.startswith("answer_")}
+    facts = {key: value for key, value in get_facts(user_id).items() if not key.startswith("answer_")}
     message = chat(
         messages=[
             {"role": "system", "content": EXTRACT_PROMPT},
