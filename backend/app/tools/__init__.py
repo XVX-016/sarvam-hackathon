@@ -68,7 +68,8 @@ def execute(tool, args, ctx):
 
     if tool == "tailor_resume":
         job_text = args.get("job_text") or ctx.get("ingested_text", "")
-        r = resume.tailor(job_text, role=args.get("role"), requirements=args.get("requirements"))
+        r = resume.tailor(job_text, role=args.get("role"), requirements=args.get("requirements"),
+                          replies=[result["answer"] for result in ctx["results"].values() if result.get("answer")])
         return r
 
     if tool == "create_gmail_draft":

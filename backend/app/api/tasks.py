@@ -35,38 +35,43 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
         raise HTTPException(422, "Enter a task or attach a file")
     if offline_demo() and (audio is not None or (file is not None and Path(file.filename or "").suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg"})):
         raise HTTPException(503, "PDF, image and voice intake require SARVAM_API_KEY. The local demo accepts text and Markdown.")
-    paths = []
-    ingested_texts = []
-    source_file = None
-    if file is not None:
-        p = save_upload(file, DOCUMENT_TYPES)
-        paths.append(p)
-        source_file = p
-        ingested_texts.append(ingest.ingest_file(p)["text"])
-    if audio is not None:
-        p = save_upload(audio, AUDIO_TYPES)
-        paths.append(p)
-        ingested_texts.append(ingest.ingest_file(p)["text"])
-    if text:
-        ingested_texts.append(text)
+    evidence = {}
+    source_file = audio_path = None
+    try:
+        if file is not None:
+            source_file = save_upload(file, DOCUMENT_TYPES)
+            evidence["parse_document"] = ingest.ingest_file(source_file)
+        if audio is not None:
+            audio_path = save_upload(audio, AUDIO_TYPES)
+            evidence["transcribe_audio"] = {"transcript": ingest.ingest_file(audio_path)["text"]}
+        combined = "\n\n".join(part for part in [
+            text, evidence.get("parse_document", {}).get("text"),
+            evidence.get("transcribe_audio", {}).get("transcript"),
+        ] if part and part.strip())
+        if not combined:
+            raise HTTPException(422, "The task contains no readable text")
+        if len(combined) > 30000:
+            raise HTTPException(413, "Combined task input exceeds 30,000 characters")
+        extracted = extract.extract(combined)
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(502, "Could not read or understand the input. Check the attachment and Sarvam configuration.") from error
 
-    combined = "\n\n".join(ingested_texts)
-    extracted = extract.extract(combined) if combined.strip() else {"goal": "Untitled task", "missing": []}
-    goal = extracted.get("goal") or (combined[:80] if combined else "Untitled task")
+    goal = extracted.get("goal") or combined[:80]
     deadline = extracted.get("deadline")
-    facts = store.get_facts()
-    file_path = source_file
-    audio_path = None
-    # detect audio path
-    for p in paths:
-        if Path(p).suffix.lower() in {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".flac"}:
-            audio_path = p
-    steps = planner.plan(goal, extracted, facts, file_path=file_path, audio_path=audio_path)
+    steps = planner.plan(goal, extracted, store.get_facts(), file_path=source_file, audio_path=audio_path)
 
     task_id = store.create_task(goal=goal, deadline=deadline, source_file=source_file, status="planned")
     for st in steps:
-        store.add_step(task_id, tool=st.get("tool", "unknown"), args=st.get("args", {}),
-                       depends_on=st.get("depends_on", []), risk=risk_for(st.get("tool", "unknown")))
+        tool = st["tool"]
+        args = st["args"]
+        if tool == "classify_blocker":
+            args = {**args, "original_text": text, "extracted": extracted}
+        step_id = store.add_step(task_id, tool=tool, args=args,
+                                 depends_on=st["depends_on"], risk=risk_for(tool))
+        if tool in evidence:
+            store.update_step(step_id, status="done", result=evidence[tool])
     return {"task_id": task_id, "goal": goal, "deadline": deadline, "extracted": extracted,
             "steps": steps}
 

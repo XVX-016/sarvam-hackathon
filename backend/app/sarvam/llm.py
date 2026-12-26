@@ -15,7 +15,7 @@ def client():
 
 
 def chat(messages, tools=None, tool_choice=None, model="sarvam-105b", max_tokens=4096):
-    kwargs = {"model": model, "messages": messages}
+    kwargs = {"model": model, "messages": messages, "max_tokens": max_tokens}
     if tools:
         kwargs["tools"] = tools
     if tool_choice:

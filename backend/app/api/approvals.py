@@ -29,6 +29,8 @@ def approve_step(step_id: str, approved: bool = True):
 
 @router.post("/blockers/{blocker_id}/answer")
 def answer_blocker(blocker_id: str, answer: str = Form(...)):
+    if not answer.strip() or len(answer) > 4000:
+        raise HTTPException(422, "Enter a reply of up to 4,000 characters")
     store.resolve_blocker(blocker_id, answer)
     # find task via blocker
     from app.db.store import SessionLocal
@@ -47,7 +49,6 @@ def answer_blocker(blocker_id: str, answer: str = Form(...)):
     if step_id:
         store.update_step(step_id, status="done", result={"answer": answer})
     # save as fact (generic key)
-    store.save_fact(f"answer_{blocker_id}", answer, "user reply")
 
     result = loop.run_task(task_id)
     return {"status": "resumed", "task": result}

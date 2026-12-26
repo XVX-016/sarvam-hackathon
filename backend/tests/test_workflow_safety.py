@@ -84,3 +84,22 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertTrue(any(step["result"].get("verified") for step in resumed["steps"] if step["result"]))
             self.assertTrue(any("Python course project" in step["result"].get("resume_text", "")
                                 for step in resumed["steps"] if step["result"]))
+
+    def test_voice_and_document_evidence_persists_without_second_ingestion(self):
+        with patch("app.api.tasks.offline_demo", return_value=False), \
+                patch("app.agent.ingest.ingest_file", side_effect=[
+                    {"type": "text", "text": "Python required."},
+                    {"type": "audio", "text": "Please prepare my application."},
+                ]) as ingest:
+            response = self.client.post("/tasks", data={"text": "Internship application"}, files={
+                "file": ("brief.md", b"Python required.", "text/plain"),
+                "audio": ("voice.webm", b"synthetic audio", "audio/webm"),
+            })
+            self.assertEqual(response.status_code, 200)
+            task = self.client.get("/tasks/" + response.json()["task_id"]).json()
+            evidence = {step["tool"]: step for step in task["steps"]}
+            self.assertEqual(evidence["parse_document"]["result"]["text"], "Python required.")
+            self.assertEqual(evidence["transcribe_audio"]["result"]["transcript"], "Please prepare my application.")
+            with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
+                self.client.post("/tasks/" + task["id"] + "/run")
+            self.assertEqual(ingest.call_count, 2)

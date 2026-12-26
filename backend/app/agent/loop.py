@@ -55,21 +55,14 @@ def run_task(task_id):
     if task["status"] == "done":
         return task
 
-    # reconstruct ingested text + extracted
-    ingested_text = ""
-    file_path = task.get("source_file")
-    if file_path:
-        try:
-            from app.agent import ingest
-            ingested_text = ingest.ingest_file(file_path)["text"]
-        except Exception as e:
-            ingested_text = ""
-    # re-extract (cheap-ish) for context
-    try:
-        from app.agent import extract
-        extracted = extract.extract(ingested_text or task["goal"])
-    except Exception:
-        extracted = {"goal": task["goal"]}
+    context = next((step["args"] for step in task["steps"]
+                    if step["tool"] == "classify_blocker"), {})
+    evidence = [
+        (step["result"] or {}).get("text") or (step["result"] or {}).get("transcript")
+        for step in task["steps"] if step["tool"] in {"parse_document", "transcribe_audio"}
+    ]
+    ingested_text = "\n\n".join(part for part in [context.get("original_text"), *evidence] if part)
+    extracted = context.get("extracted") or {"goal": task["goal"]}
 
     store.update_task_status(task_id, "running")
     task = _load(task_id)

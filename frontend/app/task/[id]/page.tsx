@@ -4,6 +4,8 @@ import { getTask, answerBlocker, runTask, approveStep } from "../../../lib/api";
 
 import { use } from "react";
 
+type ConversationEntry = { id: string; question: string; answer?: string; resolved_at?: string };
+
 export default function TaskView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [task, setTask] = useState<any>(null);
@@ -31,11 +33,13 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   if (!task) return <main style={{ padding: 24 }}>{error || "Loading..."}</main>;
 
-  const blocker = (task.blockers || []).find((b: any) => !b.resolved_at);
+  const conversation: ConversationEntry[] = task.blockers ?? [];
+  const blocker = conversation.find(entry => !entry.resolved_at);
 
   async function onAnswer() {
     if (!blocker) return;
     await answerBlocker(blocker.id, answer);
+    setAnswer("");
   }
 
   async function onResume() {
@@ -48,11 +52,34 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
       <h1>{task.goal}</h1>
       <p>Status: <b>{task.status}</b> {task.deadline ? `· Deadline: ${task.deadline}` : ""}</p>
       {error && <p role="alert">{error}</p>}
+      {conversation.length > 0 && (
+        <section className="conversation" aria-label="Task conversation">
+          <h2>Task conversation</h2>
+          {conversation.map(entry => (
+            <div key={entry.id}>
+              <p><b>Unstuck</b><br />{entry.question}</p>
+              {entry.answer && <p><b>You</b><br />{entry.answer}</p>}
+            </div>
+          ))}
+          {blocker && <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
+            <textarea aria-label="Information needed to continue" value={answer} maxLength={4000}
+              onChange={event => setAnswer(event.target.value)} />
+            <button className="primary" disabled={busy || !answer.trim()}>Answer & resume</button>
+          </form>}
+        </section>
+      )}
       <h2>Execution plan</h2>
       <ol>
         {task.steps.map((s: any) => (
           <li key={s.id} style={{ marginBottom: 6 }}>
-            {s.tool} — <b>{s.status}</b> ({s.risk})
+            {s.tool.replaceAll("_", " ")} <b>{s.status.replaceAll("_", " ")}</b>
+            {s.result?.verified && <p>Verified receipt <code>{s.result.id}</code></p>}
+            {s.result?.source === "offline_demo" && <small>Local demo</small>}
+            {s.result?.error && <p role="alert">{s.result.error}</p>}
+            {s.result?.summary && <p>{s.result.summary}</p>}
+            {s.result?.text && <details><summary>Extracted document</summary><pre>{s.result.text}</pre></details>}
+            {s.result?.transcript && <details><summary>Voice transcript</summary><pre>{s.result.transcript}</pre></details>}
+            {s.result?.resume_text && <details><summary>Review prepared material</summary><pre>{s.result.resume_text}</pre></details>}
             {s.status === "awaiting_approval" && (
               <section aria-label="Review pending action">
                 {["title", "start", "end", "to", "subject", "body", "description"].map(key =>
@@ -65,14 +92,6 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
           </li>
         ))}
       </ol>
-      {blocker && (
-        <div style={{ border: "1px solid #ccc", padding: 12, marginTop: 16 }}>
-          <h3>Blocked: {blocker.type}</h3>
-          <p>{blocker.question}</p>
-          <textarea aria-label="Information needed to continue" value={answer} onChange={e => setAnswer(e.target.value)} style={{ width: "100%", height: 80 }} />
-          <button disabled={busy || !answer.trim()} onClick={() => act(onAnswer)} style={{ marginTop: 8 }}>Answer & resume</button>
-        </div>
-      )}
       {task.status === "blocked" && !blocker && (
         <button disabled={busy} onClick={() => act(onResume)} style={{ marginTop: 16 }}>Resume</button>
       )}

@@ -52,3 +52,10 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 Without a Sarvam key, demo mode supports text and Markdown intake, a deterministic blocker, user-provided application evidence, and a mock Gmail receipt. It shows a text completion summary. Live document imaging, voice intake and model calls require Sarvam credentials.
 
 Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.
+
+## Conversation and multimodal intake
+
+- Task creation opens the task conversation. Blocker questions and replies remain visible after resume.
+- The browser can attach a microphone recording up to 25 seconds. Recorded and uploaded audio share the Saaras path.
+- Document text and voice transcripts are stored as completed intake evidence. Vision preserves page references. 105B uses the stored intake context, and task replies feed resume tailoring without becoming global facts.
+- Six focused tests and TypeScript passed. Chromium verified simulated microphone recording, Markdown intake, the persisted conversation, and a mock verified draft. This run had no live Sarvam key.
