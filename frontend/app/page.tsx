@@ -96,12 +96,12 @@ export default function Home() {
 
   return (
     <main className="workspace inbox">
-      <section className="panel">
+      <section className="panel intake">
       <h1>What have you been putting off?</h1>
       {error && <p role="alert">{error}</p>}
-      <form onSubmit={onSubmit} style={{ marginBottom: 24 }}>
-        <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Paste a task or job post..." style={{ width: "100%", height: 120 }} />
-        <p><label>Document <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
+      <form onSubmit={onSubmit} aria-busy={loading}>
+        <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Paste a task or job post..." className="task-input" />
+        <div className="attachments"><p><label>Document <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
         <p><label>Voice note <input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" /></label></p>
         <p>
           <button type="button" disabled={loading || requestingMic} onClick={recordVoice}>{recording ? "Stop recording" : "Record voice note"}</button>{" "}
@@ -109,18 +109,20 @@ export default function Home() {
           {recorded && !recording && <><span role="status">Recording attached</span>{" "}
             <button type="button" onClick={() => setRecorded(undefined)}>Remove recording</button></>}
         </p>
-        <button type="button" onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
-        <button className="primary" type="submit" disabled={loading || recording || requestingMic} style={{ marginTop: 8 }}>
+        </div>
+        <div className="actions"><button type="button" onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
+        <button className="primary" type="submit" disabled={loading || recording || requestingMic} >
           {loading ? "Working..." : "Start task"}
         </button>
+        </div>
       </form>
       </section>
       <aside className="panel"><h2>Task history</h2>
       {!tasks.length && <p>Your saved tasks will appear here.</p>}
-      <ul>
-        {tasks.map((t: any) => (
-          <li key={t.id} style={{ marginBottom: 8 }}>
-            <a href={`/task/${t.id}`}>{t.goal}</a> — <b>{t.status}</b>
+      <ul className="task-history">
+        {tasks.map((task: {id: string; goal: string; status: string}) => (
+          <li key={task.id}>
+            <a href={`/task/${task.id}`}><strong>{task.goal}</strong><span className="status">{task.status.replaceAll("_", " ")}</span></a>
           </li>
         ))}
       </ul></aside>

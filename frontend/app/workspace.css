@@ -24,3 +24,31 @@ li { margin-block: 8px; }
 .conversation p { background: #f4f4f2; padding: 10px 14px; white-space: pre-wrap; }
 .conversation textarea { display: block; width: 100%; min-height: 80px; margin-bottom: 8px; }
 .panel audio { display: block; max-width: 100%; margin-block: 8px; }
+
+:root { font-family: system-ui, "Segoe UI", sans-serif; }
+.masthead { padding-bottom: 10px; }
+.masthead span, .back-link { color: #555; }
+.panel { border-color: #c9c9c6; }
+.intake h1, .task h1 { margin: 10px 0 22px; }
+.task-input { width: 100%; min-height: 140px; background: #fafaf9; }
+.attachments { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 16px; margin-bottom: 16px; }
+.attachments label { display: grid; gap: 5px; }
+.attachments p:last-child { grid-column: 1 / -1; }
+.actions, .task-meta, .step-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.actions { justify-content: space-between; }
+.task-history { list-style: none; padding: 0; }
+.task-history li { border-top: 1px solid #dfdfdc; margin: 0; }
+.task-history a { display: grid; gap: 8px; padding: 12px 0; text-decoration: none; }
+.task-history a:hover strong { text-decoration: underline; }
+.status { width: fit-content; background: #ececea; border: 1px solid #d8d8d5; padding: 2px 8px; font-size: .8rem; }
+.task { max-width: 920px; }
+.conversation .message { width: fit-content; max-width: 85%; }
+.conversation .message-reply { margin-left: auto; background: #e8e8e5; }
+.execution-plan { list-style: none; padding: 0; }
+.execution-plan li { border-top: 1px solid #ddd; margin: 0; padding: 12px 0; }
+.step-heading { justify-content: space-between; }
+.execution-plan details { margin-top: 10px; }
+.execution-plan summary { cursor: pointer; }
+.execution-plan pre { background: #f4f4f2; padding: 12px; }
+.receipt, .approval { border: 1px solid #ccc; padding: 12px; }
+@media (max-width: 600px) { .attachments { grid-template-columns: minmax(0,1fr); } .masthead span { font-size: .9rem; } }
