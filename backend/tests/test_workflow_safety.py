@@ -142,3 +142,25 @@ class WorkflowSafetyTests(unittest.TestCase):
                 response = self.client.get(endpoint)
                 self.assertEqual(response.headers["content-type"], "audio/wav")
                 self.assertEqual(response.content, expected)
+
+    def test_vision_preserves_page_evidence_for_task_review(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from app.agent.ingest import ingest_file
+
+        with TemporaryDirectory() as directory, patch("app.sarvam.vision.client") as client, \
+                patch("app.sarvam.vision.CACHE_DIR", Path(directory)):
+            source = Path(directory) / "brief.png"
+            source.write_bytes(b"synthetic fixture")
+            provider = client.return_value.doc_ai
+            provider.parse.return_value.job_id = "job-123"
+            provider.get_status.return_value.status = "completed"
+            provider.get_results.return_value.documents = [
+                SimpleNamespace(pages=[SimpleNamespace(page_num=1,
+                    blocks=[SimpleNamespace(text="Python is required.")])])
+            ]
+            output = ingest_file(source)
+            self.assertEqual(output, {"type": "document", "text": "[Page 1]\nPython is required.",
+                                      "source": "sarvam_vision"})
+            provider.get_results.assert_called_once_with(job_id="job-123")

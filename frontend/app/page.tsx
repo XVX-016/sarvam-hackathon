@@ -73,18 +73,21 @@ export default function Home() {
     const data = new FormData(form);
     const document = data.get("document");
     const audio = data.get("audio");
+    let taskId: string | undefined;
     setLoading(true);
     setError("");
     try {
       const task = await createTask(text, document instanceof File && document.size ? document : undefined,
         recorded ?? (audio instanceof File && audio.size ? audio : undefined));
+      taskId = task.task_id;
       await runTask(task.task_id);
       form.reset();
       setText("");
       setRecorded(undefined);
       router.push(`/task/${task.task_id}`);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not run task.");
+      if (taskId) router.push(`/task/${taskId}`);
+      else setError(failure instanceof Error ? failure.message : "Could not create task.");
     } finally {
       setLoading(false);
       await refresh().catch(() => setError("Could not refresh tasks."));

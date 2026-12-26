@@ -86,7 +86,10 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
             {s.result?.source === "offline_demo" && <small>Local demo</small>}
             {s.result?.error && <p role="alert">{s.result.error}</p>}
             {s.result?.summary && <p>{s.result.summary}</p>}
-            {s.result?.text && <details><summary>Extracted document</summary><pre>{s.result.text}</pre></details>}
+            {s.result?.text && <details open={s.result.source === "sarvam_vision"}>
+              <summary>{s.result.source === "sarvam_vision" ? "Document extracted by Sarvam Vision" : "Extracted document"}</summary>
+              <pre>{s.result.text}</pre>
+            </details>}
             {s.result?.transcript && <details><summary>Voice transcript</summary><pre>{s.result.transcript}</pre></details>}
             {s.result?.resume_text && <details><summary>Review prepared material</summary><pre>{s.result.resume_text}</pre></details>}
             {s.status === "awaiting_approval" && (
@@ -101,7 +104,7 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
           </li>
         ))}
       </ol>
-      {task.status === "blocked" && !blocker && (
+      {["planned", "blocked"].includes(task.status) && !blocker && (
         <button disabled={busy} onClick={() => act(onResume)} style={{ marginTop: 16 }}>Resume</button>
       )}
     </section></main>
