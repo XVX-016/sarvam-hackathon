@@ -1,6 +1,11 @@
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
+
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.compose",
