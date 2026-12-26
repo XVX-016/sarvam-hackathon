@@ -51,6 +51,6 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 1. Render keeps `SARVAM_API_KEY` set so the live demo can use live Sarvam models while `DEMO_MODE=true`. Decision: keep the key for live Sarvam evidence.
 2. Live Google OAuth acceptance is complete. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and verified with `DEMO_MODE=false`. `google_auth` loads `.env` like the Sarvam modules.
 3. Deployments were done manually by the user through the dashboards. No provider tokens are stored in the repo.
-4. Optional P1 features remain out of scope for this submission. They are not required by the task list.
+4. Optional P1 features are now implemented: GitHub tools, task debt ranking, meeting recording transcription, security audit, workflow compilation, and inbox-wide triage.
 5. Full multilingual end-to-end workflows in Hindi, Tamil, Telugu, Kannada, and Malayalam were run live with Sarvam. Each returned a plan in native script.
 6. Product feedback note to Sarvam is drafted in `docs/submission-checklist.md` and is ready for the user to submit. The app cannot send it automatically.
