@@ -31,3 +31,7 @@ python -m unittest tests.test_workflow -v
 ```
 
 See the [build log](docs/build-log.md) for live Sarvam checks and the [submission checklist](docs/submission-checklist.md) for evidence still needed.
+
+## Approval-gated email draft
+
+Enter an optional email subject during review to export an `.eml` file. Leave it blank for a plain-text draft. Both formats require approval and return a receipt for the exact saved bytes. The email draft omits recipients and stays local.

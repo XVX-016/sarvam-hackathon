@@ -67,3 +67,8 @@
 
 - Reproduced a demo blocker where adding a brief after loading the internship example skipped the missing-information workflow. Matched the example on the first line so appended evidence remains available.
 - All seven focused workflow tests passed after the fix. The scheduled environment had no Sarvam key.
+
+## Email draft automation
+
+- Added approval-gated MIME email draft export through the existing task review. Rejected header control characters and verified the downloaded message against its receipt.
+- Eight backend tests passed. Chromium at 1280 px and 390 px passed the existing plain-text workflow after the change.

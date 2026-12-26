@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .sarvam import adapters as sarvam
+from .tools.export import export_bytes
 
 BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv("UNSTUCK_DATA_DIR",str(BASE.parent/"data")))
@@ -38,6 +39,7 @@ class TaskInput(BaseModel):
 
 class Approval(BaseModel):
     draft:str=Field(min_length=1,max_length=30000)
+    email_subject: str | None = Field(default=None, max_length=200)
 
 def validate_plan(payload):
     plan = sarvam.Plan.model_validate(payload)
@@ -96,6 +98,9 @@ def create(task:TaskInput):
 def approve(task_id:str, approval:Approval):
     if not approval.draft.strip():
         raise HTTPException(422, "Enter a draft to approve")
+    subject = approval.email_subject
+    if subject is not None and (not subject.strip() or any(ord(char) < 32 or ord(char) == 127 for char in subject)):
+        raise HTTPException(422, "Enter a subject on one line.")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         task = get(task_id)
@@ -105,7 +110,7 @@ def approve(task_id:str, approval:Approval):
             raise HTTPException(409, "Resolve missing details before approval")
         path = DATA / (task_id + ".txt")
         pending = path.with_suffix(".tmp")
-        expected = approval.draft.encode("utf-8")
+        expected = export_bytes(approval.draft, subject)
         pending.write_bytes(expected)
         actual = pending.read_bytes()
         if actual != expected:
@@ -114,7 +119,7 @@ def approve(task_id:str, approval:Approval):
         now = datetime.now(timezone.utc).isoformat()
         task.update(
             status="done", updated_at=now, approved_draft=approval.draft,
-            receipt={"type": "local_draft_export", "sha256": hashlib.sha256(actual).hexdigest(), "bytes": len(actual)},
+            receipt={"type": "local_email_draft" if subject is not None else "local_draft_export", "sha256": hashlib.sha256(actual).hexdigest(), "bytes": len(actual)},
         )
         task.setdefault("history", []).append({"event": "approved_export_verified", "at": now})
         conn.execute("UPDATE tasks SET body=? WHERE id=?", (json.dumps(task, ensure_ascii=False), task_id))
@@ -188,10 +193,13 @@ def task_details(task_id: str):
 
 @APP.get("/api/tasks/{task_id}/artifact")
 def artifact(task_id: str):
-    data = verified_artifact(get(task_id))
+    task = get(task_id)
+    data = verified_artifact(task)
+    email = task["receipt"]["type"] == "local_email_draft"
+    filename = "unstuck-draft.eml" if email else "unstuck-draft.txt"
     return Response(
-        data, media_type="text/plain",
-        headers={"Content-Disposition": 'attachment; filename="unstuck-draft.txt"'},
+        data, media_type="message/rfc822" if email else "text/plain",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

@@ -140,3 +140,27 @@ class Tests(unittest.TestCase):
                 self.assertEqual(result.status_code, status)
                 self.assertNotIn("provider detail", result.text)
         self.assertEqual(len(client.get("/api/tasks").json()), count)
+
+    def test_email_export_requires_approval_and_verifies_mime_bytes(self):
+        from email import policy
+        from email.parser import BytesParser
+        import hashlib
+
+        client = TestClient(APP)
+        task = client.post("/api/tasks", json={"text": "Prepare an email"}).json()
+        path = "/api/tasks/" + task["id"]
+        self.assertEqual(client.get(path + "/artifact").status_code, 409)
+        draft = {"draft": "Thank you for your consideration.",
+                 "email_subject": "Internship\r\nBcc: test@example.invalid"}
+        self.assertEqual(client.post(path + "/approve", json=draft).status_code, 422)
+        draft["email_subject"] = "Internship application"
+        approved = client.post(path + "/approve", json=draft).json()
+        response = client.get(path + "/artifact")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "message/rfc822")
+        self.assertIn(".eml", response.headers["content-disposition"])
+        self.assertEqual(hashlib.sha256(response.content).hexdigest(), approved["receipt"]["sha256"])
+        message = BytesParser(policy=policy.default).parsebytes(response.content)
+        self.assertEqual(message["Subject"], draft["email_subject"])
+        self.assertIsNone(message["To"])
+        self.assertEqual(message.get_content().strip(), draft["draft"])
