@@ -26,7 +26,8 @@ async function runOnce(browser, run) {
 
     const answerBox = page.getByRole("textbox", { name: "Information needed to continue" });
     await answerBox.waitFor({ timeout: 30000 });
-    const answer = `Fictional project run ${run}: I built a Python API that helped my lab clean survey data.`;
+    const project = `Otterbrook Survey API ${run}`;
+    const answer = `Fictional project run ${run}: I built ${project}, a Python API that helped my lab clean survey data.`;
     await answerBox.fill(answer);
     await page.getByRole("button", { name: "Answer & resume" }).click();
 
@@ -41,6 +42,7 @@ async function runOnce(browser, run) {
     const draft = page.locator("details.result-card", { hasText: "Gmail draft result" }).locator("pre");
     const draftBody = (await draft.innerText()).replace(/\r\n/g, "\n").trim();
     assert.ok(draftBody.length > 100);
+    assert.ok(draftBody.includes(project), `draft must include the answer project name: ${project}`);
     assert.equal(decodeBody(rawEmail), draftBody);
 
     await page.getByRole("button", { name: "Task history" }).click();
