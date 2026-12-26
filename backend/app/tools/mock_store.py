@@ -23,3 +23,23 @@ def add_calendar_event(ev):
 
 def get_calendar_event(eid):
     return calendar_events.get(eid)
+
+
+def add_github_repo(repo):
+    rid = str(len(github_repos) + 1)
+    github_repos[rid] = repo
+    return rid
+
+
+def get_github_repo(rid):
+    return github_repos.get(str(rid))
+
+
+def add_github_issue(issue):
+    iid = str(len(github_issues) + 1)
+    github_issues[iid] = issue
+    return iid
+
+
+def get_github_issue(iid):
+    return github_issues.get(str(iid))

@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from app.db import store
 from app.sarvam import vision, stt, prism, tts
-from app.tools import gmail, calendar, resume, mock_store
+from app.tools import gmail, calendar, resume, github, mock_store
 from app.agent import policy
 
 
@@ -90,15 +90,30 @@ def execute(tool, args, ctx):
         )
         return res
 
+    if tool == "create_github_repo":
+        return github.create_repo(
+            name=args.get("name", ""),
+            description=args.get("description", ""),
+            private=args.get("private", False),
+        )
+
+    if tool == "create_github_issues":
+        return github.create_issues(
+            repo=args.get("repo", ""),
+            issues=args.get("issues", []),
+        )
+
     if tool == "ask_user":
         q = args.get("question", "What is missing?")
         bid = store.add_blocker(task_id, step_id, args.get("blocker_type", "missing_info"), q)
         return {"blocker_id": bid, "question": q}
 
     if tool == "verify":
-        # verify a gmail draft or calendar event exists
+        # verify a gmail draft, calendar event, GitHub repo, or GitHub issue exists
         draft_id = args.get("draft_id")
         event_id = args.get("event_id")
+        repo = args.get("repo")
+        issue_number = args.get("issue_number")
         if draft_id is not None:
             d = gmail.get_draft(draft_id)
             ok = d is not None
@@ -109,6 +124,16 @@ def execute(tool, args, ctx):
             ok = ev is not None
             store.log_action(step_id, {"verify": "calendar_event", "id": event_id}, {"exists": ok}, verified=ok)
             return {"verified": ok, "type": "calendar_event", "id": event_id}
+        if repo is not None and issue_number is not None:
+            issue = github.get_issue(repo, issue_number)
+            ok = issue is not None
+            store.log_action(step_id, {"verify": "github_issue", "repo": repo, "number": issue_number}, {"exists": ok}, verified=ok)
+            return {"verified": ok, "type": "github_issue", "repo": repo, "number": issue_number}
+        if repo is not None:
+            repository = github.get_repo(repo)
+            ok = repository is not None
+            store.log_action(step_id, {"verify": "github_repo", "repo": repo}, {"exists": ok}, verified=ok)
+            return {"verified": ok, "type": "github_repo", "repo": repo}
         return {"verified": False, "reason": "nothing to verify"}
 
     if tool == "speak_summary" and policy.offline_demo():
