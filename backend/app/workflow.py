@@ -19,6 +19,7 @@ def db():
     conn.row_factory=sqlite3.Row
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
         yield conn
         conn.commit()
     finally: conn.close()
@@ -32,6 +33,15 @@ def get(task_id):
     if not row: raise HTTPException(404,"Task not found")
     return json.loads(row["body"])
 
+
+def put_workflow(workflow):
+    with db() as c: c.execute("INSERT OR REPLACE INTO workflows VALUES (?,?)",(workflow["id"],json.dumps(workflow,ensure_ascii=False)))
+    return workflow
+
+
+def workflows():
+    with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM workflows ORDER BY rowid DESC")]
+
 class TaskInput(BaseModel):
     text:str=Field(min_length=1,max_length=16000)
     language:str="en-IN"
@@ -44,6 +54,10 @@ class Approval(BaseModel):
 
 class SecurityAudit(BaseModel):
     text: str = Field(min_length=1, max_length=30000)
+
+
+class WorkflowCompile(BaseModel):
+    task_id: str
 
 def validate_plan(payload):
     plan = sarvam.Plan.model_validate(payload)
@@ -317,6 +331,26 @@ async def recording(task_id: str, file: UploadFile = File(...)):
     task.setdefault("history", []).append({"event": "recording_transcribed", "at": now})
     put(task)
     return {"transcript": transcript}
+
+
+@APP.get("/api/workflows")
+def list_workflows():
+    return workflows()
+
+
+@APP.post("/api/workflows/compile")
+def compile_workflow(request: WorkflowCompile):
+    task = get(request.task_id)
+    plan = task.get("plan", {})
+    compiled = {
+        "id": str(uuid.uuid4()),
+        "source_task": request.task_id,
+        "title": plan.get("title", "Compiled workflow"),
+        "steps": plan.get("steps", []),
+        "missing": plan.get("missing", []),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    return put_workflow(compiled)
 
 
 @APP.post("/api/security/audit")
