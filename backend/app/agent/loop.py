@@ -139,7 +139,13 @@ def run_task(task_id):
                 if not args.get("subject"):
                     args["subject"] = f"Application: {extracted.get('role') or task['goal']}"
                 if not args.get("body"):
-                    args["body"] = f"Please find my resume attached.\n\n{resume_text}"
+                    role = extracted.get("role")
+                    opening = f"I would like to apply for the following role: {role}." if role else "I would like to apply for this opportunity."
+                    evidence = resume_text.removeprefix("# Application evidence\n\n")
+                    args["body"] = (
+                        f"Dear hiring team,\n\n{opening}\n\n{evidence}\n\n"
+                        "Thank you for considering my application."
+                    )
                 if not args.get("attachment_path"):
                     # save resume to file
                     out_dir = Path(__file__).resolve().parents[2] / "data" / "resumes"
@@ -188,7 +194,7 @@ def run_task(task_id):
                 for j, st in enumerate(steps):
                     if st["tool"] == "classify_blocker" and results.get(j):
                         cb_result = results[j]
-                if (cb_result or {}).get("blocker_type") == "none":
+                if (cb_result or {}).get("blocker_type") == "none" and not extracted.get("missing"):
                     store.update_step(sid, status="skipped", result={"skipped": True})
                     progressed = True
                     continue

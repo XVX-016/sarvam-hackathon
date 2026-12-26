@@ -77,3 +77,6 @@ pre { font: inherit; width: 100%; }
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(6px); } }
 @keyframes slide-in { from { transform: translateX(100%); } }
+.sample-brief { margin-bottom: 16px; padding: 12px; background: #1b1b1b; border-radius: 12px; }
+.sample-brief pre { padding: 0; margin: 8px 0 0; background: transparent; color: #ccc; font-size: 14px; }
+.sample-brief .step-heading { flex-wrap: wrap; }

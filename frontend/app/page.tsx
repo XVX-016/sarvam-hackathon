@@ -18,6 +18,19 @@ export default function Home() {
     return () => URL.revokeObjectURL(url);
   }, [recorded]);
   const [attachment, setAttachment] = useState("");
+  const [brief, setBrief] = useState("");
+
+  function loadExample() {
+    const deadline = new Date();
+    deadline.setDate(deadline.getDate() + 7);
+    setText("Help me apply for the Python internship at Northstar Labs. Draft a short email and add the deadline to my calendar.");
+    setBrief([
+      "Role: Python Engineering Intern at Northstar Labs",
+      "Deadline: " + deadline.toLocaleDateString("sv-SE"),
+      "Team: Developer tools. Build APIs that help researchers clean datasets.",
+      "Application: Describe one Python project, what you built and who it helped.",
+    ].join("\n"));
+  }
   const [voice, setVoice] = useState("");
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,7 +89,7 @@ export default function Home() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const document = data.get("document");
+    const document = brief ? new File([brief], "northstar.md", { type: "text/markdown" }) : data.get("document");
     const audio = data.get("audio");
     let taskId: string | undefined;
     setLoading(true);
@@ -88,6 +101,7 @@ export default function Home() {
       await runTask(task.task_id);
       form.reset();
       setAttachment("");
+      setBrief("");
       setVoice("");
       setText("");
       setRecorded(undefined);
@@ -111,11 +125,17 @@ export default function Home() {
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              if ((text.trim() || attachment || voice || recorded) && !loading && !recording && !requestingMic) event.currentTarget.form?.requestSubmit();
+              if ((text.trim() || brief || attachment || voice || recorded) && !loading && !recording && !requestingMic) event.currentTarget.form?.requestSubmit();
             }
           }} className="task-input" />
+        {brief && <section className="sample-brief" aria-label="Example attachment">
+          <div className="step-heading"><strong>northstar.md &middot; Fictional job brief</strong>
+            <button type="button" disabled={loading} onClick={() => setBrief("")}>Remove brief</button>
+          </div>
+          <pre>{brief}</pre>
+        </section>}
         <div className="attachments">
-          <label className="upload">+ {attachment || "Attach file"}<input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" disabled={loading} onChange={e => setAttachment(e.target.files?.[0]?.name ?? "")} /></label>
+          {!brief && <label className="upload">+ {attachment || "Attach file"}<input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" disabled={loading} onChange={e => setAttachment(e.target.files?.[0]?.name ?? "")} /></label>}
           {!recorded && <label className="upload">{voice || "Upload audio"}<input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" disabled={loading || recording || requestingMic} onChange={e => setVoice(e.target.files?.[0]?.name ?? "")} /></label>}
           {voice && <button type="button" disabled={loading} onClick={e => {
             const input = e.currentTarget.form?.elements.namedItem("audio");
@@ -129,13 +149,13 @@ export default function Home() {
             <button type="button" onClick={() => setRecorded(undefined)}>Remove recording</button>
             {previewUrl && <audio controls preload="metadata" aria-label="Preview recording" src={previewUrl} />}</>}
         </div>}
-        <button className="primary" aria-label="Start task" title="Start task" type="submit" disabled={loading || recording || requestingMic || !(text.trim() || attachment || voice || recorded)}>
+        <button className="primary" aria-label="Start task" title="Start task" type="submit" disabled={loading || recording || requestingMic || !(text.trim() || brief || attachment || voice || recorded)}>
           {loading ? "..." : <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>}
         </button>
         </div>
         {(loading || requestingMic) && <p role="status" aria-live="polite">{requestingMic ? "Waiting for microphone..." : recorded || voice ? "Transcribing and preparing your task..." : "Preparing your task..."}</p>}
       </form>
-      {!text && !recorded && !voice && !attachment && <button className="example" type="button" disabled={loading} onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>}
+      {!text && !brief && !recorded && !voice && !attachment && <button className="example" type="button" disabled={loading} onClick={loadExample}>Load internship example</button>}
       </section>
     </main>
   );

@@ -112,7 +112,9 @@ def execute(tool, args, ctx):
         return {"verified": False, "reason": "nothing to verify"}
 
     if tool == "speak_summary" and policy.offline_demo():
-        return {"summary": "The mock email draft was prepared and verified.", "source": "offline_demo"}
+        calendar_verified = any(r.get("verified") and r.get("type") == "calendar_event" for r in ctx["results"].values())
+        summary = "Mock draft and calendar event verified." if calendar_verified else "Mock email draft verified."
+        return {"summary": summary + " No email was sent.", "source": "offline_demo"}
 
     if tool == "speak_summary":
         text = args.get("text", "")

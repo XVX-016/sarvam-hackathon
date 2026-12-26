@@ -44,20 +44,32 @@ async function main() {
       await page.getByRole("button", { name: "Remove recording" }).click();
       await preview.waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Load internship example" }).click();
-      await page.locator('input[name="document"]').setInputFiles({
-        name: "brief.md", mimeType: "text/markdown", buffer: Buffer.from("Python required."),
-      });
+      await page.getByText("Fictional job brief", { exact: false }).waitFor();
+      if (width === 390) {
+        await page.getByRole("button", { name: "Remove brief" }).click();
+        await page.locator('input[name="document"]').setInputFiles({
+          name: "brief.md", mimeType: "text/markdown", buffer: Buffer.from("Python required."),
+        });
+      }
       await page.getByRole("button", { name: "Start task" }).click();
+      await page.getByRole("textbox", { name: "Information needed to continue" }).waitFor();
+      await page.reload();
       await page.getByRole("textbox", { name: "Information needed to continue" }).fill("I built a Python course project.");
       await page.getByRole("button", { name: "Answer & resume" }).click();
       await page.getByRole("region", { name: "Task conversation" }).getByText("I built a Python course project.").waitFor();
       await page.getByText("Extracted document", { exact: true }).click();
-      await page.locator("pre").getByText("Python required.").waitFor();
+      await page.locator("pre").getByText(width === 390 ? "Python required." : "Developer tools").waitFor();
       const link = page.getByRole("link", { name: "Download email draft" });
       await link.waitFor();
       const response = await page.request.get(new URL(await link.getAttribute("href"), page.url()).href);
       assert.equal(response.ok(), true);
-      assert.match(await response.text(), /Python course project/);
+      const email = await response.text();
+      assert.match(email, /Python course project/);
+      assert.doesNotMatch(email, /resume attached/i);
+      if (width === 1280) {
+        assert.match(email, /Python Engineering Intern at Northstar Labs/);
+        await page.getByText("Mock draft and calendar event verified.", { exact: false }).waitFor();
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.getByRole("button", { name: "Task history" }).click();
       await history.locator('a[href="' + new URL(page.url()).pathname + '"]').waitFor();

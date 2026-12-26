@@ -86,6 +86,34 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertTrue(any("Python course project" in step["result"].get("resume_text", "")
                                 for step in resumed["steps"] if step["result"]))
 
+    def test_brief_survives_reopen_and_verifies_both_outputs(self):
+        from email import policy
+        from email.parser import BytesParser
+
+        with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}), \
+                patch("app.agent.extract.extract", extract_task):
+            created = self.client.post("/tasks", data={"text": "Prepare my application"}, files={
+                "file": ("role.md", b"Role: Python Intern\nDeadline: 2027-01-20", "text/markdown")
+            }).json()
+            path = "/tasks/" + created["task_id"]
+            self.client.post(path + "/run")
+            task = self.client.get(path).json()
+            self.assertEqual(task["deadline"], "2027-01-20")
+            self.assertEqual(task["status"], "blocked")
+            self.assertEqual(self.client.get(path + "/draft").status_code, 404)
+            answer = "I built a Python API for my lab."
+            self.client.post("/blockers/" + task["blockers"][0]["id"] + "/answer", data={"answer": answer})
+            done = self.client.get(path).json()
+            self.assertEqual(done["status"], "done")
+            receipts = [s["result"] for s in done["steps"] if s["tool"] == "verify"]
+            self.assertCountEqual([r["type"] for r in receipts if r["verified"]], ["gmail_draft", "calendar_event"])
+            self.assertEqual(self.client.post(path + "/run").json()["steps"], done["steps"])
+            mail = BytesParser(policy=policy.default).parsebytes(self.client.get(path + "/draft").content)
+            self.assertEqual(mail["Subject"], "Application: Python Intern")
+            self.assertIn(answer, mail.get_content())
+            self.assertNotIn("resume attached", mail.get_content())
+            self.assertIsNone(extract_task("Deadline: 2027-02-30")["deadline"])
+
     def test_voice_and_document_evidence_persists_without_second_ingestion(self):
         with patch("app.api.tasks.offline_demo", return_value=False), \
                 patch("app.agent.ingest.ingest_file", side_effect=[

@@ -1,3 +1,4 @@
+from datetime import date
 import json
 from typing import Annotated
 
@@ -29,7 +30,18 @@ Use the user's language for the goal and requirements. Never invent missing fact
 
 def extract(text, extra_context=None):
     if offline_demo():
-        return {"goal": text.strip().splitlines()[0][:120] if text.strip() else "Internship application",
+        lines = text.strip().splitlines()
+        fields = {}
+        for line in lines:
+            key, sep, value = line.partition(":")
+            if sep and value.strip():
+                fields.setdefault(key.strip().lower(), value.strip())
+        try:
+            deadline = date.fromisoformat(fields.get("deadline", "")).isoformat()
+        except ValueError:
+            deadline = None
+        return {"goal": lines[0][:120] if lines else "Internship application",
+                "role": fields.get("role", "")[:120] or None, "deadline": deadline,
                 "missing": ["project or qualification you want to include"]}
     facts = {key: value for key, value in get_facts().items() if not key.startswith("answer_")}
     message = chat(

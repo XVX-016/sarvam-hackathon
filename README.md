@@ -45,10 +45,10 @@ Open **[the chat workspace](http://127.0.0.1:3000)**. Check [backend health](htt
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
-1. Choose **Load internship example**. Optionally attach a Markdown file containing “Python required.”
+1. Choose **Load internship example**. Review the fictional Northstar Labs brief and its deadline seven days from today. You can remove the brief to attach your own.
 2. Press **Enter** or click the arrow to start. Use **Shift+Enter** for a new line.
-3. When Unstuck asks which project to include, enter “I built a Python course project.” Select **Answer & resume**.
-4. Open the execution plan. Inspect the draft and verification receipt, then select **Download email draft**. Check that your project is mentioned.
+3. When Unstuck asks which project to include, enter “I built a Python API that helped my lab clean survey data.” Select **Answer & resume**.
+4. Open the execution plan. Check the separate mock calendar and draft receipts, then select **Download email draft**. Check that your project is mentioned.
 5. Open **Task history** from either screen to revisit a task. Press **Esc** to close the sidebar.
 
 The demo verifies a draft in the mock store. **No email is sent.** Use fictional details when testing.
@@ -116,7 +116,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety -v
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow and safety suite | 25 tests passed |
+| Backend workflow and safety suite | 26 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |
