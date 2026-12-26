@@ -67,6 +67,32 @@ def health(): return {"status":"ok","live_key_configured":bool(os.getenv("SARVAM
 def tasks():
     with db() as c: return [json.loads(row["body"]) for row in c.execute("SELECT body FROM tasks ORDER BY rowid DESC")]
 
+
+@APP.get("/api/tasks/debt")
+def task_debt():
+    now = datetime.now(timezone.utc)
+    ranked = []
+    for task in tasks():
+        try:
+            created = datetime.fromisoformat(task.get("created_at", now.isoformat()))
+        except ValueError:
+            created = now
+        age_days = max(0, (now - created).days)
+        score = age_days
+        if task.get("status") == "blocked":
+            score += 10
+        if task.get("status") == "awaiting_approval":
+            score += 3
+        score += len(task.get("plan", {}).get("missing", [])) * 2
+        ranked.append({
+            "id": task["id"],
+            "title": task.get("plan", {}).get("title", "Untitled task"),
+            "status": task.get("status"),
+            "debt_score": score,
+        })
+    ranked.sort(key=lambda item: item["debt_score"], reverse=True)
+    return ranked
+
 @APP.post("/api/tasks")
 def create(task:TaskInput):
     if not task.text.strip():
