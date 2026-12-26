@@ -34,7 +34,7 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - `npm audit` reports 0 vulnerabilities.
 
 ## Not done yet
-- Real Gmail/Calendar golden path with `DEMO_MODE=false` is **not verified**. The `.env` has no `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `GOOGLE_REFRESH_TOKEN`, so no real draft or event was created.
+- Real Gmail/Calendar golden path with `DEMO_MODE=false` is verified. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and read back successfully.
 - P1 items (optional): GitHub repo/issue tools, task debt ranking, meeting recordings, security audits, workflow compilation, inbox-wide triage.
 - Deployment of backend and frontend to a public link.
 - Demo video.

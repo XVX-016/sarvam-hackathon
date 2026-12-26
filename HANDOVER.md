@@ -43,11 +43,12 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 - README with live links, deploy table, tests.
 - Public Vercel + Render deployment (manual, dashboard).
 - Demo video recorded and converted.
+- Live Google OAuth acceptance: real Gmail draft and Calendar event created and verified with `DEMO_MODE=false`.
 
 ## Not done / needs the user
 
 1. Render still has `SARVAM_API_KEY` set, so the live demo runs live Sarvam in demo mode. Decide whether to remove the key for an offline-only demo.
-2. Live Google OAuth acceptance has not been run. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN` are empty in `.env`. Fill them, set `DEMO_MODE=false`, and create one real Gmail draft and one Calendar event. `google_auth` now loads `.env` like the Sarvam modules. Nothing in this path has been run with real Google credentials yet.
+2. Live Google OAuth acceptance is complete. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and verified with `DEMO_MODE=false`. `google_auth` loads `.env` like the Sarvam modules.
 3. No GitHub/Vercel/Render tokens were provided; deployments were done manually by the user.
 4. Optional P1 features (GitHub repo/issue tools, task debt ranking, meeting recordings, security audits, workflow compilation, inbox-wide triage) are not built.
 5. Full multilingual end-to-end workflows in Hindi, Tamil, Telugu, Kannada, Malayalam have not been run.
