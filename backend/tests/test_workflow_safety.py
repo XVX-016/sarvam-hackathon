@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.agent.extract import extract as extract_task
 from app.db import store
 from app.db.models import Base
 from app.main import app
@@ -164,3 +165,19 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertEqual(output, {"type": "document", "text": "[Page 1]\nPython is required.",
                                       "source": "sarvam_vision"})
             provider.get_results.assert_called_once_with(job_id="job-123")
+
+    def test_105b_extraction_accepts_only_structured_task_data(self):
+        import json
+        from types import SimpleNamespace
+        from pydantic import ValidationError
+
+        result = {"goal": "Prepare application", "role": None, "requirements": ["Python"],
+                  "deadline": None, "availability_mentioned": False, "missing": []}
+        with patch("app.agent.extract.offline_demo", return_value=False), \
+                patch("app.agent.extract.chat") as chat:
+            chat.return_value = SimpleNamespace(content=json.dumps(result))
+            self.assertEqual(extract_task("Python required."), result)
+            self.assertEqual(chat.call_args.kwargs["response_format"]["type"], "json_schema")
+            chat.return_value.content = json.dumps({**result, "tool": "create_calendar_event"})
+            with self.assertRaises(ValidationError):
+                extract_task("Untrusted document")
