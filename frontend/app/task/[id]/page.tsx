@@ -4,6 +4,13 @@ import { getTask, answerBlocker, runTask, approveStep, taskOutputUrl } from "../
 
 import { use } from "react";
 
+const stepTitles: Record<string, string> = {
+  get_facts: "Load saved details", parse_document: "Read document", transcribe_audio: "Transcribe voice note",
+  classify_blocker: "Identify blocker", tailor_resume: "Prepare application material", ask_user: "Ask for details",
+  create_gmail_draft: "Prepare email draft", create_calendar_event: "Prepare calendar event",
+  verify: "Verify result", speak_summary: "Prepare completion briefing",
+};
+
 type ConversationEntry = { id: string; question: string; answer?: string; resolved_at?: string };
 
 export default function TaskView({ params }: { params: Promise<{ id: string }> }) {
@@ -47,18 +54,21 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
   }
 
   return (
-    <main className="workspace"><section className="panel">
-      <a href="/">← Back</a>
+    <main className="workspace task"><section className="panel">
+      <a className="back-link" href="/">All tasks</a>
       <h1>{task.goal}</h1>
-      <p>Status: <b>{task.status}</b> {task.deadline ? `· Deadline: ${task.deadline}` : ""}</p>
+      <p className="task-meta"><span className="status">{task.status.replaceAll("_", " ")}</span>
+        {task.deadline && <span>Deadline {task.deadline}</span>}
+        {busy && <span role="status">Working...</span>}
+      </p>
       {error && <p role="alert">{error}</p>}
       {conversation.length > 0 && (
         <section className="conversation" aria-label="Task conversation">
           <h2>Task conversation</h2>
           {conversation.map(entry => (
             <div key={entry.id}>
-              <p><b>Unstuck</b><br />{entry.question}</p>
-              {entry.answer && <p><b>You</b><br />{entry.answer}</p>}
+              <p className="message"><b>Unstuck</b><br />{entry.question}</p>
+              {entry.answer && <p className="message message-reply"><b>You</b><br />{entry.answer}</p>}
             </div>
           ))}
           {blocker && <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
@@ -69,12 +79,13 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
         </section>
       )}
       <h2>Execution plan</h2>
-      <ol>
+      <ol className="execution-plan">
         {task.steps.map((s: any) => (
-          <li key={s.id} style={{ marginBottom: 6 }}>
-            {s.tool.replaceAll("_", " ")} <b>{s.status.replaceAll("_", " ")}</b>
+          <li key={s.id}>
+            <div className="step-heading"><strong>{stepTitles[s.tool] ?? s.tool.replaceAll("_", " ")}</strong>
+              <span className="status">{s.status.replaceAll("_", " ")}</span></div>
             {s.result?.verified && (
-              <p>Verified receipt <code>{s.result.id}</code>{" "}
+              <p className="receipt">Verified receipt <code>{s.result.id}</code>{" "}
                 {s.result.type === "gmail_draft" && task.steps.some((step: any) =>
                   step.tool === "create_gmail_draft" && step.result?.draft_id === s.result.id && step.args?.body
                 ) && <a href={taskOutputUrl(id, "draft")}>Download email draft</a>}
@@ -93,7 +104,7 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
             {s.result?.transcript && <details><summary>Voice transcript</summary><pre>{s.result.transcript}</pre></details>}
             {s.result?.resume_text && <details><summary>Review prepared material</summary><pre>{s.result.resume_text}</pre></details>}
             {s.status === "awaiting_approval" && (
-              <section aria-label="Review pending action">
+              <section className="approval" aria-label="Review pending action">
                 {["title", "start", "end", "to", "subject", "body", "description"].map(key =>
                   s.args?.[key] && <p key={key}><strong>{key}</strong> {String(s.args[key])}</p>
                 )}
