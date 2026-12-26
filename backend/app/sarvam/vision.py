@@ -1,4 +1,4 @@
-import os, hashlib, json, time
+import os, hashlib, json, time, mimetypes
 from pathlib import Path
 from dotenv import load_dotenv
 from sarvamai import SarvamAI
@@ -26,28 +26,30 @@ def file_hash(path):
 
 def parse_document(path, language="en-IN", output_format="md"):
     h = file_hash(path)
-    cache_file = CACHE_DIR / (h + ".json")
+    cache_file = CACHE_DIR / (h + "-blocks.json")
     if cache_file.exists():
         return json.loads(cache_file.read_text())["text"]
 
     with open(path, "rb") as f:
-        job = client().doc_ai.parse(file=f, language=language, output_format=output_format)
+        mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        job = client().doc_ai.parse(file=[(Path(path).name, f, mime)], language=language, output_format=output_format)
     for _ in range(60):
-        st = client().doc_ai.get_status(job.job_id)
+        st = client().doc_ai.get_status(job_id=job.job_id)
         if st.status in ("completed", "partially_completed", "failed", "rejected"):
             break
         time.sleep(2)
     if st.status not in ("completed", "partially_completed"):
         raise RuntimeError(f"Vision failed: {st.status}")
-    res = client().doc_ai.get_results(job.job_id)
+    res = client().doc_ai.get_results(job_id=job.job_id)
     # extract text from pages
     texts = []
     for doc in res.documents:
         for page in doc.pages:
-            # page may have markdown/html
-            md = getattr(page, "markdown", None) or getattr(page, "text", None)
-            if md:
-                texts.append(md)
+            block_text = "\n".join(block.text for block in page.blocks if block.text)
+            if block_text:
+                texts.append(f"[Page {page.page_num}]\n{block_text}")
     text = "\n\n".join(texts)
+    if not text:
+        raise RuntimeError("Vision found no readable text")
     cache_file.write_text(json.dumps({"text": text}))
     return text

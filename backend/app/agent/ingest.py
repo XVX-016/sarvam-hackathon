@@ -14,6 +14,6 @@ def ingest_file(path):
         return {"type": "audio", "text": text}
     if ext in IMAGE_EXT:
         text = vision.parse_document(str(p))
-        return {"type": "document", "text": text}
+        return {"type": "document", "text": text, "source": "sarvam_vision"}
     # fallback: read as text
     return {"type": "text", "text": p.read_text(encoding="utf-8", errors="ignore")}

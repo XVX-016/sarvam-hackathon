@@ -17,8 +17,8 @@ def execute(tool, args, ctx):
 
     if tool == "parse_document":
         path = args.get("path") or ctx.get("file_path")
-        text = vision.parse_document(path)
-        return {"text": text}
+        from app.agent.ingest import ingest_file
+        return ingest_file(path)
 
     if tool == "transcribe_audio":
         path = args.get("path") or ctx.get("audio_path")
@@ -31,6 +31,9 @@ def execute(tool, args, ctx):
     if tool == "save_fact":
         store.save_fact(args["key"], args["value"], args.get("source", "user reply"))
         return {"saved": args["key"]}
+
+    if tool == "classify_blocker" and policy.offline_demo():
+        return {"blocker_type": "missing_info", "source": "offline_demo"}
 
     if tool == "classify_blocker":
         state = args.get("state") or ctx.get("state", "")
@@ -59,9 +62,14 @@ def execute(tool, args, ctx):
             top = "unclear_goal"
         return {"blocker_type": top, "probability": prob, "all": {k: v.probabilities for k, v in answers.items()}}
 
+    if tool == "tailor_resume" and policy.offline_demo():
+        replies = [result["answer"] for result in ctx["results"].values() if result.get("answer")]
+        return {"resume_text": "# Application evidence\n\n" + "\n".join(replies), "source": "offline_demo"}
+
     if tool == "tailor_resume":
         job_text = args.get("job_text") or ctx.get("ingested_text", "")
-        r = resume.tailor(job_text, role=args.get("role"), requirements=args.get("requirements"))
+        r = resume.tailor(job_text, role=args.get("role"), requirements=args.get("requirements"),
+                          replies=[result["answer"] for result in ctx["results"].values() if result.get("answer")])
         return r
 
     if tool == "create_gmail_draft":
@@ -102,6 +110,9 @@ def execute(tool, args, ctx):
             store.log_action(step_id, {"verify": "calendar_event", "id": event_id}, {"exists": ok}, verified=ok)
             return {"verified": ok, "type": "calendar_event", "id": event_id}
         return {"verified": False, "reason": "nothing to verify"}
+
+    if tool == "speak_summary" and policy.offline_demo():
+        return {"summary": "The mock email draft was prepared and verified.", "source": "offline_demo"}
 
     if tool == "speak_summary":
         text = args.get("text", "")

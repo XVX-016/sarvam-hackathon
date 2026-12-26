@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from app.tools import mock_store
 from app.integrations.google_auth import get_credentials
 
@@ -8,16 +8,22 @@ def _demo():
     return os.environ.get("DEMO_MODE", "true").lower() == "true"
 
 
-def _to_rfc3339(s):
-    # best effort: if already iso, return; else now+1day
-    if not s:
-        return (datetime.utcnow() + timedelta(days=1)).isoformat() + "Z"
+def event_times(start, end=None):
+    if not start:
+        raise ValueError("An event requires a start date")
     try:
-        # try parse common date
-        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-        return dt.isoformat()
-    except Exception:
-        return (datetime.utcnow() + timedelta(days=1)).isoformat() + "Z"
+        start_date = date.fromisoformat(start)
+    except ValueError:
+        start_time = datetime.fromisoformat(start)
+        end_time = datetime.fromisoformat(end) if end else start_time + timedelta(minutes=30)
+        if start_time.utcoffset() is None or end_time.utcoffset() is None or end_time <= start_time:
+            raise ValueError("Event times require a timezone and an end after the start")
+        return {"dateTime": start_time.isoformat()}, {"dateTime": end_time.isoformat()}
+
+    end_date = date.fromisoformat(end) if end else start_date + timedelta(days=1)
+    if end_date <= start_date:
+        raise ValueError("All-day event end must follow its start")
+    return {"date": start_date.isoformat()}, {"date": end_date.isoformat()}
 
 
 def create_event(title, start, description="", end=None):
@@ -32,17 +38,15 @@ def create_event(title, start, description="", end=None):
 
     from googleapiclient.discovery import build
     service = build("calendar", "v3", credentials=creds)
-    start_dt = _to_rfc3339(start)
-    end_dt = end or start_dt
+    start_time, end_time = event_times(start, end)
     event = {
         "summary": title,
         "description": description,
-        "start": {"dateTime": start_dt},
-        "end": {"dateTime": end_dt},
+        "start": start_time,
+        "end": end_time,
     }
     created = service.events().insert(calendarId="primary", body=event).execute()
     eid = created.get("id")
-    mock_store.calendar_events[eid] = {"title": title, "start": start, "end": end, "description": description}
     return {"event_id": eid, "status": "created"}
 
 
@@ -51,11 +55,7 @@ def get_event(event_id):
         return mock_store.get_calendar_event(event_id)
     creds = get_credentials()
     if creds is None:
-        return mock_store.get_calendar_event(event_id)
+        raise RuntimeError("Google OAuth is required to verify a live event")
     from googleapiclient.discovery import build
     service = build("calendar", "v3", credentials=creds)
-    try:
-        ev = service.events().get(calendarId="primary", eventId=event_id).execute()
-        return ev
-    except Exception:
-        return mock_store.get_calendar_event(event_id)
+    return service.events().get(calendarId="primary", eventId=event_id).execute()

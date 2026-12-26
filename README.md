@@ -139,3 +139,24 @@ cd backend && python tests/test_golden_path.py
 - README (this file): problem, demo link, architecture, Sarvam product usage, setup, limits.
 - Leaderboard update + posts tagging @SarvamAI and @SarvamForDevs with #SarvamYearEndHackathon.
 - Final submission via Discord.
+
+## Day 2 delivery
+
+The [GitHub Actions workflow](.github/workflows/verify.yml) runs the isolated FastAPI tests, builds Next.js for production, and tests the production server in Chromium at phone and desktop widths. Browser coverage includes recording with a simulated microphone, attaching a document, answering a blocker, and downloading the verified mock draft. CI uses a temporary SQLite database and mock Google tools. It requires no provider credentials.
+
+Successful main-branch runs package the checked source and compiled frontend as a commit-addressed artifact. The packaged frontend proxies API requests to a FastAPI instance on loopback port 8000. To run an extracted package on a review host:
+
+```sh
+python -m pip install -r backend/requirements.txt
+DEMO_MODE=true python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```sh
+cd frontend
+npm ci
+npm run start -- --hostname 127.0.0.1 --port 3000
+```
+
+For a live Sarvam review, set `SARVAM_API_KEY` in the backend process environment. Keep Google demo mode enabled for synthetic tests. To roll back, retain the SQLite database and run the previous successful artifact in its own directory. Public hosting requires authorization and an access gate because task data is currently shared within each instance.

@@ -1,3 +1,5 @@
+import os
+
 RISK_BY_TOOL = {
     "parse_document": "low",
     "transcribe_audio": "low",
@@ -19,4 +21,11 @@ PRISM_THRESHOLD = 0.75
 
 
 def risk_for(tool):
+    if tool in {"create_calendar_event", "create_gmail_draft"} and os.getenv("DEMO_MODE", "true").lower() != "true":
+        return "high"
     return RISK_BY_TOOL.get(tool, "low")
+
+
+
+def offline_demo():
+    return os.getenv("DEMO_MODE", "true").lower() == "true" and not os.getenv("SARVAM_API_KEY")

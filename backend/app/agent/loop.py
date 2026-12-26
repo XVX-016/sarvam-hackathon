@@ -16,7 +16,7 @@ def _ready_indices(steps):
     # map index -> step
     ready = []
     for i, s in enumerate(steps):
-        if s["status"] != "pending":
+        if s["status"] not in ("pending", "approved"):
             continue
         deps = s.get("depends_on") or []
         # depends_on are indices
@@ -52,21 +52,17 @@ def run_task(task_id):
     if not task:
         return {"error": "not found"}
 
-    # reconstruct ingested text + extracted
-    ingested_text = ""
-    file_path = task.get("source_file")
-    if file_path:
-        try:
-            from app.agent import ingest
-            ingested_text = ingest.ingest_file(file_path)["text"]
-        except Exception as e:
-            ingested_text = ""
-    # re-extract (cheap-ish) for context
-    try:
-        from app.agent import extract
-        extracted = extract.extract(ingested_text or task["goal"])
-    except Exception:
-        extracted = {"goal": task["goal"]}
+    if task["status"] == "done":
+        return task
+
+    context = next((step["args"] for step in task["steps"]
+                    if step["tool"] == "classify_blocker"), {})
+    evidence = [
+        (step["result"] or {}).get("text") or (step["result"] or {}).get("transcript")
+        for step in task["steps"] if step["tool"] in {"parse_document", "transcribe_audio"}
+    ]
+    ingested_text = "\n\n".join(part for part in [context.get("original_text"), *evidence] if part)
+    extracted = context.get("extracted") or {"goal": task["goal"]}
 
     store.update_task_status(task_id, "running")
     task = _load(task_id)
@@ -83,6 +79,11 @@ def run_task(task_id):
         steps = task["steps"]
         ready = _ready_indices(steps)
         if not ready:
+            statuses = {step["status"] for step in steps}
+            if "awaiting_approval" in statuses:
+                store.update_task_status(task_id, "awaiting_approval")
+            elif statuses & {"blocked", "failed", "rejected"}:
+                store.update_task_status(task_id, "blocked")
             break
 
         # if task already awaiting_approval/blocked from previous, stop
@@ -97,10 +98,13 @@ def run_task(task_id):
             sid = step["id"]
             tool = step["tool"]
             args = dict(step.get("args") or {})
-            risk = step.get("risk") or "low"
+            risk = policy.risk_for(tool)
+            if step.get("risk") == "high":
+                risk = "high"
 
             ctx = _build_ctx(task, steps, results, ingested_text, extracted)
             ctx["step_id"] = sid
+            ctx["state"] = ingested_text or task["goal"]
 
             # derived args
             if tool == "tailor_resume":
@@ -146,16 +150,11 @@ def run_task(task_id):
 
             if tool == "verify":
                 if "draft_id" not in args and "event_id" not in args:
-                    # find create_gmail_draft result
-                    for j, st in enumerate(steps):
-                        if st["tool"] == "create_gmail_draft" and results.get(j):
-                            args["draft_id"] = results[j].get("draft_id")
-                            break
-                    if "draft_id" not in args:
-                        for j, st in enumerate(steps):
-                            if st["tool"] == "create_calendar_event" and results.get(j):
-                                args["event_id"] = results[j].get("event_id")
-                                break
+                    for dependency in step.get("depends_on", []):
+                        result = results.get(dependency, {})
+                        for receipt in ("draft_id", "event_id"):
+                            if result.get(receipt):
+                                args[receipt] = result[receipt]
 
             if tool == "speak_summary":
                 if not args.get("text"):
@@ -165,8 +164,9 @@ def run_task(task_id):
                     args["text"] = f"Done: {', '.join(done)}. Waiting: {', '.join(blocked)}. Failed: {', '.join(failed)}."
 
             # approval gate
-            if risk == "high":
-                store.update_step(sid, status="awaiting_approval")
+            if risk == "high" and step["status"] != "approved":
+                if not store.transition_step(sid, "pending", "awaiting_approval", args=args):
+                    continue
                 store.update_task_status(task_id, "awaiting_approval")
                 # stop loop; wait for approval
                 return _load(task_id)
@@ -205,15 +205,19 @@ def run_task(task_id):
 
             # execute
             attempts = step.get("attempts", 0)
+            if not store.transition_step(sid, step["status"], "running"):
+                continue
             try:
                 res = execute(tool, args, ctx)
+                if tool == "verify" and not res.get("verified"):
+                    raise RuntimeError("External result could not be verified")
                 results[i] = res
-                store.update_step(sid, status="done", result=res, attempts=attempts + 1)
+                store.update_step(sid, status="done", args=args, result=res, attempts=attempts + 1)
                 store.log_action(sid, args, res, verified=False)
                 progressed = True
             except Exception as e:
                 attempts += 1
-                if attempts < 3:
+                if risk == "low" and attempts < 3:
                     store.update_step(sid, status="pending", attempts=attempts)
                     progressed = True
                 else:
@@ -230,8 +234,8 @@ def run_task(task_id):
         # check completion
         task = _load(task_id)
         steps = task["steps"]
-        if all(s["status"] in ("done", "blocked", "failed", "skipped") for s in steps):
-            if any(s["status"] == "blocked" for s in steps):
+        if all(s["status"] in ("done", "blocked", "failed", "skipped", "rejected") for s in steps):
+            if any(s["status"] in ("blocked", "failed", "rejected") for s in steps):
                 store.update_task_status(task_id, "blocked")
             else:
                 store.update_task_status(task_id, "done")
