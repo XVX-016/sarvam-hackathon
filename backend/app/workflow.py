@@ -41,6 +41,10 @@ class Approval(BaseModel):
     draft:str=Field(min_length=1,max_length=30000)
     email_subject: str | None = Field(default=None, max_length=200)
 
+
+class SecurityAudit(BaseModel):
+    text: str = Field(min_length=1, max_length=30000)
+
 def validate_plan(payload):
     plan = sarvam.Plan.model_validate(payload)
     if not plan.missing and not plan.draft.strip():
@@ -313,6 +317,12 @@ async def recording(task_id: str, file: UploadFile = File(...)):
     task.setdefault("history", []).append({"event": "recording_transcribed", "at": now})
     put(task)
     return {"transcript": transcript}
+
+
+@APP.post("/api/security/audit")
+def security_audit(request: SecurityAudit):
+    from app.tools import audit
+    return audit.audit_text(request.text)
 
 
 @APP.post("/api/tasks/{task_id}/speak")
