@@ -61,26 +61,26 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - Next.js accepts document and voice attachments and shows pending action details with approve and reject controls.
 - Live Gmail drafts and Calendar events require approval. A step can be claimed once, and failed external writes are held for review. External verification requires a provider response.
 - Calendar follow-up is planned only when a deadline is present. Date-only deadlines use an all-day event. Time-specific events require timezone offsets.
-- Verified with four isolated workflow tests and a production Next.js build. Live Google and Sarvam verification require credentials.
+- Verified with the isolated workflow tests and a production Next.js build. Live Google and Sarvam verification require credentials.
 
 ## Local review workflow
 
 Without a Sarvam key, demo mode supports text and Markdown intake, a deterministic blocker, user-provided application evidence, and a mock Gmail receipt. It shows a text completion summary. Live document imaging, voice intake and model calls require Sarvam credentials.
 
-Verified with 26 workflow and safety tests, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.
+Verified with the workflow and safety test suite, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.
 
 ## Conversation and multimodal intake
 
 - Task creation opens the task conversation. Blocker questions and replies remain visible after resume.
 - The browser can attach a microphone recording up to 25 seconds. Recorded and uploaded audio share the Saaras path.
 - Document text and voice transcripts are stored as completed intake evidence. Vision preserves page references. 105B uses the stored intake context, and task replies feed resume tailoring without becoming global facts.
-- Six focused tests and TypeScript passed. Chromium verified simulated microphone recording, Markdown intake, the persisted conversation, and a mock verified draft. This run had no live Sarvam key.
+- Focused tests and TypeScript passed. Chromium verified simulated microphone recording, Markdown intake, the persisted conversation, and a mock verified draft. This run had no live Sarvam key.
 
 ## Completed task outputs
 
 - The task page can download an email draft once its matching Gmail receipt is verified. The portable copy omits the recipient and includes the prepared body.
 - Completed Bulbul briefings have inline audio controls. The audio route serves only the saved file for the selected task.
-- Eight focused tests and TypeScript passed. Chromium verified the local recording, Markdown intake, conversation, mock receipt, and email draft download.
+- Focused tests and TypeScript passed. Chromium verified the local recording, Markdown intake, conversation, mock receipt, and email draft download.
 
 ## Live acceptance
 

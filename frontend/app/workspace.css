@@ -4,6 +4,7 @@ body { margin: 0; overflow-wrap: anywhere; }
 a { color: inherit; text-decoration: none; }
 .masthead, .actions, .step-heading, .plan-title, .task-history a { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
 .masthead { padding: 18px 5%; border-bottom: 1px solid #202020; color: #ccc; font-size: 14px; }
+.shared-warning { margin: 0; padding: 9px 5%; border-bottom: 1px solid #3a3220; background: #1a160c; color: var(--gold); font-size: 13px; text-align: center; }
 .brand { margin-right: auto; font-size: 26px; font-weight: 800; letter-spacing: -.06em; color: white; }
 .brand::after { content: "."; color: var(--gold); }
 .brand span { color: #b9bdc4; font-weight: 400; }

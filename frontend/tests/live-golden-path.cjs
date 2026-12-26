@@ -1,0 +1,57 @@
+const assert = require("node:assert/strict");
+const { chromium } = require(process.env.UNSTUCK_PLAYWRIGHT || "playwright-core");
+
+const BASE = process.env.UNSTUCK_TEST_URL || "https://unstuck-beta.vercel.app/";
+const RUNS = 5;
+
+async function runOnce(browser, run) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.goto(BASE, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Load internship example" }).click();
+    await page.getByText("Fictional job brief", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Start task" }).click();
+
+    const answerBox = page.getByRole("textbox", { name: "Information needed to continue" });
+    await answerBox.waitFor({ timeout: 30000 });
+    const answer = `Fictional project run ${run}: I built a Python API that helped my lab clean survey data.`;
+    await answerBox.fill(answer);
+    await page.getByRole("button", { name: "Answer & resume" }).click();
+
+    const link = page.getByRole("link", { name: "Download email draft" });
+    await link.waitFor({ timeout: 40000 });
+    await page.getByText("10 of 10 complete").waitFor({ timeout: 40000 });
+    await page.getByText("Verified receipt").first().waitFor();
+    const response = await page.request.get(new URL(await link.getAttribute("href"), page.url()).href);
+    assert.equal(response.ok(), true);
+    const email = await response.text();
+    assert.match(email, new RegExp(`run ${run}:`));
+    assert.match(email, /Python Engineering Intern at Northstar Labs/);
+
+    await page.getByRole("button", { name: "Task history" }).click();
+    const history = page.getByRole("dialog", { name: "Task history" });
+    await history.locator('a[href="' + new URL(page.url()).pathname + '"]').waitFor();
+    await history.getByRole("button", { name: "Close history" }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+    console.log(`run ${run}/${RUNS}: example, plan, blocked, answer, resume, verified draft, download, history passed`);
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const browser = await chromium.launch({
+    channel: "chromium",
+    executablePath: chromium.executablePath(),
+  });
+  try {
+    for (let run = 1; run <= RUNS; run++) await runOnce(browser, run);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

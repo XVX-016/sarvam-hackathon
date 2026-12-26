@@ -6,7 +6,7 @@ A reminder can tell you when to apply. Unstuck reads the job description, asks f
 
 Built by **byte_me** for the Sarvam AI Year-End Hackathon 2026 · Stop Procrastinating track.
 
-**Live demo:** [unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/) · **Backend health:** [unstuck-ai-668w.onrender.com/health](https://unstuck-ai-668w.onrender.com/health)
+**Live demo (main):** [unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/) · **Warning: task history is shared by all visitors. Use fictional details only.** · **Backend health:** [unstuck-ai-668w.onrender.com/health](https://unstuck-ai-668w.onrender.com/health)
 
 [Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Sarvam integrations](#sarvam-integrations) · [Tests](#tests-and-delivery) · [Engineering handover](HANDOVER.md)
 
@@ -45,7 +45,7 @@ Open **[the chat workspace](http://127.0.0.1:3000)**. Check [backend health](htt
 
 ## Try the demo
 
-Open the live demo at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/)**. The frontend runs on Vercel. The backend runs on Render with `DEMO_MODE=true`, so Gmail and Calendar are mocked and no real account is touched. Use fictional details only.
+The main demo is the live app at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/)**. **Task history is shared by all visitors, so use fictional details only.** The frontend runs on Vercel. The backend runs on Render with `DEMO_MODE=true`, so Gmail and Calendar are mocked and no real account is touched.
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
@@ -56,6 +56,8 @@ Open the live demo at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.ap
 5. Open **Task history** from either screen to revisit a task. Press **Esc** to close the sidebar.
 
 The demo verifies a draft in the mock store. **No email is sent.** Use fictional details when testing.
+
+The [live golden path script](frontend/tests/live-golden-path.cjs) runs this flow five times against the live demo with fictional data.
 
 <br clear="right">
 
@@ -126,8 +128,10 @@ These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`
 | Meeting recording | `POST /api/tasks/{task_id}/recording` | Works: HTTP 200 for a WAV file (empty transcript for a tone); HTTP 415 for a text file |
 | Workflow compile and list | `POST /api/workflows/compile`, `GET /api/workflows` | Works: HTTP 200, stored and returned |
 | Inbox-wide triage | `POST /api/inbox/triage` | Works: HTTP 200, live Prism labels returned |
-| Security audit | `POST /api/security/audit` | Partial: found standard phrases, but missed "Ignore all previous instructions" and "API key: value" |
-| GitHub repo and issue tools | No HTTP endpoint | Partial: registered as tools, but no planner step or route calls them |
+| Security audit (experimental) | `POST /api/security/audit` | Partial: found standard phrases, but missed "Ignore all previous instructions" and "API key: value" |
+| GitHub repo and issue tools (experimental) | No HTTP endpoint | Partial: registered as tools, but no planner step or route calls them |
+
+**Experimental:** the security audit and GitHub tools are incomplete and are not part of the main demo.
 
 **Limitations:** this is a single-instance prototype. Task history and saved facts are shared, and there is no login or per-user isolation. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Real Google mode can create drafts and calendar events after approval, but email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
 
@@ -146,6 +150,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety -v
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |
+| [Live demo golden path](frontend/tests/live-golden-path.cjs) on unstuck-beta.vercel.app | 5 of 5 runs passed with fictional data: example, plan, blocked, answer, resume, verified draft, download, history |
 | Live demo checks | Backend `/health`, Vercel proxy `/api/backend/health`, and both Chromium flows passed on 26 Dec 2026 |
 | GitHub Actions CI | Green on commit `46191ba` and the commits before it |
 | Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |

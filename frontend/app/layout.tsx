@@ -31,7 +31,7 @@ function CriticalLine() {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body><CriticalLine /><header className="masthead"><a href="/" className="brand">un<span>stuck</span></a><TaskHistory /><DemoBadge /></header>{children}</body>
+      <body><CriticalLine /><header className="masthead"><a href="/" className="brand">un<span>stuck</span></a><TaskHistory /><DemoBadge /></header><p className="shared-warning" role="note">Demo warning: task history is shared by all visitors. Use fictional details only.</p>{children}</body>
     </html>
   );
 }
