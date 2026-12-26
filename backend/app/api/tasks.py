@@ -1,6 +1,9 @@
 import uuid
+from email.message import EmailMessage
+from email.policy import SMTP
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from fastapi.responses import FileResponse, Response
 from app.db import store
 from app.agent import ingest, extract, planner
 from app.agent.policy import offline_demo, risk_for
@@ -92,5 +95,37 @@ def list_tasks():
 def get_task(task_id: str):
     t = store.get_task(task_id)
     if not t:
-        return {"error": "not found"}
+        raise HTTPException(404, "Task not found")
     return t
+
+@router.get("/tasks/{task_id}/draft")
+def download_draft(task_id: str):
+    task = get_task(task_id)
+    completed = [step for step in task["steps"] if step["status"] == "done"]
+    verified_ids = {
+        (step["result"] or {}).get("id")
+        for step in completed
+        if step["tool"] == "verify" and (step["result"] or {}).get("verified")
+        and (step["result"] or {}).get("type") == "gmail_draft"
+    }
+    draft = next((step for step in completed if step["tool"] == "create_gmail_draft"
+                  and (step["result"] or {}).get("draft_id") in verified_ids), None)
+    if draft is None or not draft["args"].get("body"):
+        raise HTTPException(404, "No verified draft is available for download")
+    message = EmailMessage(policy=SMTP)
+    message["Subject"] = " ".join(draft["args"].get("subject", "Application").splitlines())
+    message.set_content(draft["args"]["body"])
+    return Response(message.as_bytes(), media_type="message/rfc822",
+                    headers={"Content-Disposition": 'attachment; filename="unstuck-draft.eml"'})
+
+
+@router.get("/tasks/{task_id}/summary")
+def play_summary(task_id: str):
+    task = get_task(task_id)
+    if not any(step["tool"] == "speak_summary" and step["status"] == "done"
+               and (step["result"] or {}).get("audio_path") for step in task["steps"]):
+        raise HTTPException(404, "No voice briefing is available")
+    path = UPLOAD_DIR.parent / "audio" / f"summary_{task['id']}.wav"
+    if not path.is_file():
+        raise HTTPException(404, "The voice briefing file is unavailable")
+    return FileResponse(path, media_type="audio/wav")

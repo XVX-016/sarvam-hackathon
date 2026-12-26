@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getTask, answerBlocker, runTask, approveStep } from "../../../lib/api";
+import { getTask, answerBlocker, runTask, approveStep, taskOutputUrl } from "../../../lib/api";
 
 import { use } from "react";
 
@@ -73,7 +73,16 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
         {task.steps.map((s: any) => (
           <li key={s.id} style={{ marginBottom: 6 }}>
             {s.tool.replaceAll("_", " ")} <b>{s.status.replaceAll("_", " ")}</b>
-            {s.result?.verified && <p>Verified receipt <code>{s.result.id}</code></p>}
+            {s.result?.verified && (
+              <p>Verified receipt <code>{s.result.id}</code>{" "}
+                {s.result.type === "gmail_draft" && task.steps.some((step: any) =>
+                  step.tool === "create_gmail_draft" && step.result?.draft_id === s.result.id && step.args?.body
+                ) && <a href={taskOutputUrl(id, "draft")}>Download email draft</a>}
+              </p>
+            )}
+            {s.result?.audio_path && (
+              <audio aria-label="Completion voice briefing" controls preload="none" src={taskOutputUrl(id, "summary")} />
+            )}
             {s.result?.source === "offline_demo" && <small>Local demo</small>}
             {s.result?.error && <p role="alert">{s.result.error}</p>}
             {s.result?.summary && <p>{s.result.summary}</p>}

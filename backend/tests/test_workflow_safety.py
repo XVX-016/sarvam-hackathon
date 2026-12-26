@@ -103,3 +103,42 @@ class WorkflowSafetyTests(unittest.TestCase):
             with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
                 self.client.post("/tasks/" + task["id"] + "/run")
             self.assertEqual(ingest.call_count, 2)
+
+    def test_draft_download_is_available_only_after_verification(self):
+        from email import policy
+        from email.parser import BytesParser
+
+        with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
+            created = self.client.post("/tasks", data={"text": "Apply for a Python internship"}).json()
+            task_id = created["task_id"]
+            download = f"/tasks/{task_id}/draft"
+            self.assertEqual(self.client.get(download).status_code, 404)
+            blocked = self.client.post(f"/tasks/{task_id}/run").json()
+            blocker = blocked["blockers"][0]["id"]
+            self.client.post(f"/blockers/{blocker}/answer", data={"answer": "I built a Python project."})
+            response = self.client.get(download)
+            self.assertEqual(response.status_code, 200)
+            message = BytesParser(policy=policy.default).parsebytes(response.content)
+            self.assertIn("I built a Python project.", message.get_content())
+            self.assertIsNone(message["To"])
+            self.assertEqual(self.client.get(f"/tasks/{task_id}/summary").status_code, 404)
+
+    def test_voice_briefing_serves_task_owned_audio(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        task_id = store.create_task("Voice briefing")
+        step_id = store.add_step(task_id, tool="speak_summary")
+        endpoint = f"/tasks/{task_id}/summary"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "audio"
+            audio.mkdir()
+            expected = b"RIFF-test-audio"
+            (audio / f"summary_{task_id}.wav").write_bytes(expected)
+            with patch("app.api.tasks.UPLOAD_DIR", root / "uploads"):
+                self.assertEqual(self.client.get(endpoint).status_code, 404)
+                store.update_step(step_id, status="done", result={"audio_path": "ignored"})
+                response = self.client.get(endpoint)
+                self.assertEqual(response.headers["content-type"], "audio/wav")
+                self.assertEqual(response.content, expected)

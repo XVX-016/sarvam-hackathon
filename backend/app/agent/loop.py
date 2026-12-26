@@ -212,7 +212,7 @@ def run_task(task_id):
                 if tool == "verify" and not res.get("verified"):
                     raise RuntimeError("External result could not be verified")
                 results[i] = res
-                store.update_step(sid, status="done", result=res, attempts=attempts + 1)
+                store.update_step(sid, status="done", args=args, result=res, attempts=attempts + 1)
                 store.log_action(sid, args, res, verified=False)
                 progressed = True
             except Exception as e:

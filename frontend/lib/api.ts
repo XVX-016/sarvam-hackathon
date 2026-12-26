@@ -43,3 +43,7 @@ export async function approveStep(id: string, approved: boolean) {
   const r = await fetch(`${BASE}/steps/${id}/approve?approved=${approved}`, { method: "POST" });
   return readResponse(r);
 }
+
+export function taskOutputUrl(id: string, output: "draft" | "summary") {
+  return `${BASE}/tasks/${encodeURIComponent(id)}/${output}`;
+}

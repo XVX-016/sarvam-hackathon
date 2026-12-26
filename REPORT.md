@@ -59,3 +59,9 @@ Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-rec
 - The browser can attach a microphone recording up to 25 seconds. Recorded and uploaded audio share the Saaras path.
 - Document text and voice transcripts are stored as completed intake evidence. Vision preserves page references. 105B uses the stored intake context, and task replies feed resume tailoring without becoming global facts.
 - Six focused tests and TypeScript passed. Chromium verified simulated microphone recording, Markdown intake, the persisted conversation, and a mock verified draft. This run had no live Sarvam key.
+
+## Completed task outputs
+
+- The task page can download an email draft once its matching Gmail receipt is verified. The portable copy omits the recipient and includes the prepared body.
+- Completed Bulbul briefings have inline audio controls. The audio route serves only the saved file for the selected task.
+- Eight focused tests and TypeScript passed. Chromium verified the local recording, Markdown intake, conversation, mock receipt, and email draft download.
