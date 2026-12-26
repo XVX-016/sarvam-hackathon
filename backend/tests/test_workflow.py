@@ -164,3 +164,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(message["Subject"], draft["email_subject"])
         self.assertIsNone(message["To"])
         self.assertEqual(message.get_content().strip(), draft["draft"])
+
+    def test_hindi_and_hinglish_live_inputs_forward_original_text(self):
+        from unittest.mock import patch
+
+        client = TestClient(APP)
+        plan = {"title": "आवेदन", "steps": ["समीक्षा करें"], "draft": "", "missing": ["विवरण"]}
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
+                patch("app.workflow.sarvam.blocker", return_value={"label": "missing_info", "probability": 0.9}) as blocker, \
+                patch("app.workflow.sarvam.plan", return_value=plan) as planner:
+            for text in ("मुझे इंटर्नशिप के लिए आवेदन करना है।",
+                         "Mujhe internship ke liye apply karna hai, but I keep delaying it."):
+                with self.subTest(text=text):
+                    result = client.post("/api/tasks", json={"text": text, "language": "hi-IN", "mode": "live"})
+                    self.assertEqual(result.status_code, 200)
+                    task = result.json()
+                    self.assertEqual(task["status"], "blocked")
+                    self.assertEqual(task["input"], text)
+                    self.assertEqual(task["language"], "hi-IN")
+                    self.assertEqual(blocker.call_args.args[0], text)
+                    self.assertIn(text, planner.call_args.args[0])
+                    self.assertEqual(planner.call_args.args[-1], "hi-IN")
