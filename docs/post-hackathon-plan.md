@@ -125,9 +125,13 @@ Fallback if the 7-day pause is a problem: Neon Free for Postgres (1 GB, 100 comp
 
 Next step for this item: create the chosen accounts and keep the keys in the host secret store, never in the repo.
 
+### Done on 26 December 2026
+
+- The submission is sent. Tag `hackathon-submission` points at commit `d05a64b` and is pushed to `origin`.
+- This plan doc is commit `eb81d0c`. It stays local until the public demo is taken down or the gaps in the table above are fixed. Do not push it before then.
+
 ### Still needs the user
 
-- Confirm the hackathon submission is sent. Then tag the submitted commit as the hackathon release. No tag exists yet. The tag should point at the submitted commit, not at a later commit.
 - Write down judge feedback after it arrives.
 - Ask five students where their last application stalled, and record the answers.
 - Create the service accounts and keys for first-week item 4.
