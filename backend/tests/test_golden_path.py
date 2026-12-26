@@ -84,7 +84,7 @@ def main():
             steps = {s["tool"]: s for s in task.get("steps", [])}
             _check(steps["ask_user"]["status"] == "blocked", "ask_user step is blocked")
             _check(steps["create_gmail_draft"]["status"] == "pending", "Gmail draft waits for the answer")
-            _check(steps["create_calendar_event"]["status"] == "done", "calendar event is created while blocked")
+            _check(steps["create_calendar_event"]["status"] == "pending", "calendar event waits for the answer")
 
             resumed = client.post(f"/blockers/{blocker['id']}/answer", data={"answer": ANSWER})
             _check(resumed.status_code == 200, "answer endpoint returns 200")
