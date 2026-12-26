@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from app.db import store
 from app.agent import ingest, extract, planner
-from app.agent.policy import risk_for
+from app.agent.policy import offline_demo, risk_for
 
 router = APIRouter()
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
@@ -33,6 +33,8 @@ def save_upload(upload: UploadFile, allowed_types: set[str]):
 def create_task(text: str = Form(None), file: UploadFile = File(None), audio: UploadFile = File(None)):
     if not (text and text.strip()) and file is None and audio is None:
         raise HTTPException(422, "Enter a task or attach a file")
+    if offline_demo() and (audio is not None or (file is not None and Path(file.filename or "").suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg"})):
+        raise HTTPException(503, "PDF, image and voice intake require SARVAM_API_KEY. The local demo accepts text and Markdown.")
     paths = []
     ingested_texts = []
     source_file = None

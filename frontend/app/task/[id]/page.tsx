@@ -43,12 +43,12 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 900, margin: "0 auto" }}>
+    <main className="workspace"><section className="panel">
       <a href="/">← Back</a>
       <h1>{task.goal}</h1>
       <p>Status: <b>{task.status}</b> {task.deadline ? `· Deadline: ${task.deadline}` : ""}</p>
       {error && <p role="alert">{error}</p>}
-      <h2>Steps</h2>
+      <h2>Execution plan</h2>
       <ol>
         {task.steps.map((s: any) => (
           <li key={s.id} style={{ marginBottom: 6 }}>
@@ -69,13 +69,13 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
         <div style={{ border: "1px solid #ccc", padding: 12, marginTop: 16 }}>
           <h3>Blocked: {blocker.type}</h3>
           <p>{blocker.question}</p>
-          <textarea value={answer} onChange={e => setAnswer(e.target.value)} style={{ width: "100%", height: 80 }} />
+          <textarea aria-label="Information needed to continue" value={answer} onChange={e => setAnswer(e.target.value)} style={{ width: "100%", height: 80 }} />
           <button disabled={busy || !answer.trim()} onClick={() => act(onAnswer)} style={{ marginTop: 8 }}>Answer & resume</button>
         </div>
       )}
       {task.status === "blocked" && !blocker && (
         <button disabled={busy} onClick={() => act(onResume)} style={{ marginTop: 16 }}>Resume</button>
       )}
-    </main>
+    </section></main>
   );
 }

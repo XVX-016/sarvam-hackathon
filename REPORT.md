@@ -46,3 +46,9 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - Live Gmail drafts and Calendar events require approval. A step can be claimed once, and failed external writes are held for review. External verification requires a provider response.
 - Calendar follow-up is planned only when a deadline is present. Date-only deadlines use an all-day event. Time-specific events require timezone offsets.
 - Verified with four isolated workflow tests and a production Next.js build. Live Google and Sarvam verification require credentials.
+
+## Local review workflow
+
+Without a Sarvam key, demo mode supports text and Markdown intake, a deterministic blocker, user-provided application evidence, and a mock Gmail receipt. It shows a text completion summary. Live document imaging, voice intake and model calls require Sarvam credentials.
+
+Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-receipt run against the local review backend.

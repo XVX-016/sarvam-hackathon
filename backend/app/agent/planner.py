@@ -24,7 +24,7 @@ def plan(goal, extracted, facts, file_path=None, audio_path=None):
         deps.append(transcribe_idx)
     steps.append({"tool": "classify_blocker", "args": {}, "depends_on": deps, "risk": "low"})
     # tailor resume (depends on get_facts + parse)
-    tailor_deps = [0]
+    tailor_deps = [0, len(steps) + 1]
     if parse_idx is not None:
         tailor_deps.append(parse_idx)
     tailor_idx = len(steps)

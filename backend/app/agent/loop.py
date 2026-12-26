@@ -111,6 +111,7 @@ def run_task(task_id):
 
             ctx = _build_ctx(task, steps, results, ingested_text, extracted)
             ctx["step_id"] = sid
+            ctx["state"] = ingested_text or task["goal"]
 
             # derived args
             if tool == "tailor_resume":

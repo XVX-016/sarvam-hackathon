@@ -68,3 +68,19 @@ class WorkflowSafetyTests(unittest.TestCase):
         for invalid in ("", "next week", "2027-01-02T10:00:00"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 event_times(invalid)
+
+    def test_offline_demo_runs_through_verified_draft(self):
+        with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
+            created = self.client.post("/tasks", data={"text": "Apply for a Python internship"})
+            self.assertEqual(created.status_code, 200)
+            task_id = created.json()["task_id"]
+            task = self.client.post(f"/tasks/{task_id}/run").json()
+            self.assertEqual(task["status"], "blocked")
+            blocker = task["blockers"][0]["id"]
+            resumed = self.client.post(f"/blockers/{blocker}/answer", data={
+                "answer": "I built a Python course project."
+            }).json()["task"]
+            self.assertEqual(resumed["status"], "done")
+            self.assertTrue(any(step["result"].get("verified") for step in resumed["steps"] if step["result"]))
+            self.assertTrue(any("Python course project" in step["result"].get("resume_text", "")
+                                for step in resumed["steps"] if step["result"]))

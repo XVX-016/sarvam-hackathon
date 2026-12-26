@@ -36,25 +36,29 @@ export default function Home() {
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 800, margin: "0 auto" }}>
-      <h1>Unstuck</h1>
+    <main className="workspace inbox">
+      <section className="panel">
+      <h1>What have you been putting off?</h1>
       {error && <p role="alert">{error}</p>}
       <form onSubmit={onSubmit} style={{ marginBottom: 24 }}>
         <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Paste a task or job post..." style={{ width: "100%", height: 120 }} />
         <p><label>Document <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
         <p><label>Voice note <input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" /></label></p>
-        <button type="submit" disabled={loading} style={{ marginTop: 8 }}>
-          {loading ? "Working..." : "Unstuck it"}
+        <button type="button" onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
+        <button className="primary" type="submit" disabled={loading} style={{ marginTop: 8 }}>
+          {loading ? "Working..." : "Start task"}
         </button>
       </form>
-      <h2>Tasks</h2>
+      </section>
+      <aside className="panel"><h2>Task history</h2>
+      {!tasks.length && <p>Your saved tasks will appear here.</p>}
       <ul>
         {tasks.map((t: any) => (
           <li key={t.id} style={{ marginBottom: 8 }}>
             <a href={`/task/${t.id}`}>{t.goal}</a> — <b>{t.status}</b>
           </li>
         ))}
-      </ul>
+      </ul></aside>
     </main>
   );
 }
