@@ -6,6 +6,8 @@ A reminder can tell you when to apply. Unstuck reads the job description, asks f
 
 Built by **byte_me** for the Sarvam AI Year-End Hackathon 2026 · Stop Procrastinating track.
 
+**Live demo:** [unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/) · **Backend health:** [unstuck-ai-668w.onrender.com/health](https://unstuck-ai-668w.onrender.com/health)
+
 [Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Sarvam integrations](#sarvam-integrations) · [Tests](#tests-and-delivery) · [Engineering handover](HANDOVER.md)
 
 ![Unstuck logo](docs/unstuck.svg)
@@ -42,6 +44,8 @@ npm run dev
 Open **[the chat workspace](http://127.0.0.1:3000)**. Check [backend health](http://127.0.0.1:8000/health) if requests fail. Port 8000 also serves a [separate review screen](http://127.0.0.1:8000/) for editing, approving and exporting a local draft with a SHA-256 receipt.
 
 ## Try the demo
+
+Open the live demo at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/)**. The frontend runs on Vercel. The backend runs on Render with `DEMO_MODE=true`, so Gmail and Calendar are mocked and no real account is touched. Use fictional details only.
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
@@ -103,7 +107,16 @@ The [planner](backend/app/agent/planner.py) builds an application-specific plan.
 
 Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.env.example) for backend settings.
 
-This is a single-instance prototype. Task history and saved facts are shared. Use a private environment until authentication and per-user isolation are in place. Real Google mode can create drafts and calendar events after approval. Email sending is unsupported. No public deployment is verified.
+**Public demo deployment**
+
+| Host | Directory | Build | Start | Environment |
+| --- | --- | --- | --- | --- |
+| Render (backend) | `backend` | `pip install -r requirements.txt` | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT` | `DEMO_MODE=true`, `DATABASE_URL=sqlite:///./unstuck.db`; optional `SARVAM_API_KEY` for live Sarvam models |
+| Vercel (frontend) | `frontend` | `npm ci && npm run build` | Next.js default | `NEXT_PUBLIC_API_URL=/api/backend`, `UNSTUCK_API_ORIGIN=https://unstuck-ai-668w.onrender.com` |
+
+Deploy Render first so the Vercel rewrite has the backend URL at build time. Keep both provider keys in the host secret store, never in the repo.
+
+**Limitations:** this is a single-instance prototype. Task history and saved facts are shared, and there is no login or per-user isolation. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Real Google mode can create drafts and calendar events after approval, but email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
 
 ## Tests and delivery
 
@@ -119,6 +132,9 @@ python -m unittest tests.test_workflow tests.test_workflow_safety -v
 | Backend workflow and safety suite | 26 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
+| [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |
+| Live demo checks | Backend `/health`, Vercel proxy `/api/backend/health`, and both Chromium flows passed on 26 Dec 2026 |
+| GitHub Actions CI | Green on commit `46191ba` and the commits before it |
 | Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |
 
 The [GitHub Actions workflow](.github/workflows/verify.yml) runs without provider credentials. It also exercises the [review screen](frontend/tests/golden-path.cjs) five times. Successful main builds package the source and compiled frontend as a commit-specific artifact. Packaging does not deploy the app.
