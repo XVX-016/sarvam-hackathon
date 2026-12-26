@@ -59,6 +59,10 @@ class SecurityAudit(BaseModel):
 class WorkflowCompile(BaseModel):
     task_id: str
 
+
+class InboxTriage(BaseModel):
+    emails: list[str] = Field(min_length=1, max_length=20)
+
 def validate_plan(payload):
     plan = sarvam.Plan.model_validate(payload)
     if not plan.missing and not plan.draft.strip():
@@ -351,6 +355,21 @@ def compile_workflow(request: WorkflowCompile):
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     return put_workflow(compiled)
+
+
+@APP.post("/api/inbox/triage")
+def inbox_triage(request: InboxTriage):
+    results = []
+    for email in request.emails:
+        if not email.strip():
+            results.append({"email": email, "blocker": "unclear_goal", "probability": None})
+            continue
+        try:
+            blocker = sarvam.blocker(email)
+            results.append({"email": email, "blocker": blocker["label"], "probability": blocker["probability"]})
+        except Exception as e:
+            results.append({"email": email, "blocker": "missing_info", "probability": None, "error": type(e).__name__})
+    return {"results": results}
 
 
 @APP.post("/api/security/audit")
