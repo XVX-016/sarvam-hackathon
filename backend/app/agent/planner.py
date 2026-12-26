@@ -42,7 +42,7 @@ def plan(goal, extracted, facts, file_path=None, audio_path=None):
     summary_deps = [verify_idx]
     if extracted.get("deadline"):
         calendar_idx = len(steps)
-        steps.append({"tool": "create_calendar_event", "args": {}, "depends_on": [ask_idx], "risk": "medium"})
+        steps.append({"tool": "create_calendar_event", "args": {}, "depends_on": [], "risk": "medium"})
         summary_deps.append(len(steps))
         steps.append({"tool": "verify", "args": {}, "depends_on": [calendar_idx], "risk": "low"})
     steps.append({"tool": "speak_summary", "args": {}, "depends_on": summary_deps, "risk": "low"})
