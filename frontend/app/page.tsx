@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { listTasks, createTask, runTask } from "../lib/api";
+import { createTask, runTask } from "../lib/api";
 
 export default function Home() {
   const router = useRouter();
@@ -10,15 +10,18 @@ export default function Home() {
   const [recording, setRecording] = useState(false);
   const [requestingMic, setRequestingMic] = useState(false);
   const [recorded, setRecorded] = useState<File>();
-  const [tasks, setTasks] = useState<any[]>([]);
+  const [previewUrl, setPreviewUrl] = useState("");
+  useEffect(() => {
+    if (!recorded) { setPreviewUrl(""); return; }
+    const url = URL.createObjectURL(recorded);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [recorded]);
+  const [attachment, setAttachment] = useState("");
+  const [voice, setVoice] = useState("");
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  async function refresh() {
-    setTasks(await listTasks());
-  }
-  useEffect(() => { refresh().catch(() => setError("Could not load tasks.")); }, []);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -61,7 +64,9 @@ export default function Home() {
       timer.current = setTimeout(() => { if (capture.state === "recording") capture.stop(); }, 25000);
     } catch (failure) {
       stream?.getTracks().forEach(track => track.stop());
-      setError(failure instanceof Error ? failure.message : "Could not access the microphone.");
+      setError(failure instanceof DOMException && failure.name === "NotAllowedError"
+        ? "Microphone access is blocked. Allow it in site settings or upload audio."
+        : failure instanceof Error ? failure.message : "Could not access the microphone.");
     } finally {
       setRequestingMic(false);
     }
@@ -82,6 +87,8 @@ export default function Home() {
       taskId = task.task_id;
       await runTask(task.task_id);
       form.reset();
+      setAttachment("");
+      setVoice("");
       setText("");
       setRecorded(undefined);
       router.push(`/task/${task.task_id}`);
@@ -90,43 +97,46 @@ export default function Home() {
       else setError(failure instanceof Error ? failure.message : "Could not create task.");
     } finally {
       setLoading(false);
-      await refresh().catch(() => setError("Could not refresh tasks."));
     }
   }
 
   return (
     <main className="workspace inbox">
-      <section className="panel intake">
-      <h1>What have you been putting off?</h1>
+      <section className="intake" aria-label="Task chat">
+      <h1>Where are you stuck?</h1>
+      <p className="subtitle">Tell me what you need to get done.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <form onSubmit={onSubmit} aria-busy={loading}>
-        <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Paste a task or job post..." className="task-input" />
-        <div className="attachments"><p><label>Screenshot, PDF or text file <input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" /></label></p>
-        <p><label>Voice note <input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" /></label></p>
-        <p>
-          <button type="button" disabled={loading || requestingMic} onClick={recordVoice}>{recording ? "Stop recording" : "Record voice note"}</button>{" "}
-          {recording && <span role="status">Recording, up to 25 seconds</span>}
+        <textarea aria-label="Task description" value={text} onChange={e => setText(e.target.value)} placeholder="Type a task or record a voice note..." disabled={loading}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              if ((text.trim() || attachment || voice || recorded) && !loading && !recording && !requestingMic) event.currentTarget.form?.requestSubmit();
+            }
+          }} className="task-input" />
+        <div className="attachments">
+          <label className="upload">+ {attachment || "Attach file"}<input name="document" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" disabled={loading} onChange={e => setAttachment(e.target.files?.[0]?.name ?? "")} /></label>
+          {!recorded && <label className="upload">{voice || "Upload audio"}<input name="audio" type="file" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac" disabled={loading || recording || requestingMic} onChange={e => setVoice(e.target.files?.[0]?.name ?? "")} /></label>}
+          {voice && <button type="button" disabled={loading} onClick={e => {
+            const input = e.currentTarget.form?.elements.namedItem("audio");
+            if (input instanceof HTMLInputElement) input.value = "";
+            setVoice("");
+          }}>Remove audio</button>}
+          {!voice && <div className="voice-controls">
+          <button className="voice-button" aria-pressed={recording} type="button" disabled={loading || requestingMic} onClick={recordVoice}>{recording ? "Stop recording" : "Record voice note"}</button>{" "}
+          {recording && <span className="recording-status" role="status">Recording, up to 25 seconds</span>}
           {recorded && !recording && <><span role="status">Recording attached</span>{" "}
-            <button type="button" onClick={() => setRecorded(undefined)}>Remove recording</button></>}
-        </p>
-        </div>
-        {(loading || requestingMic || recording) && <p role="status" aria-live="polite">{requestingMic ? "Waiting for microphone..." : recording ? "Recording..." : "Working..."}</p>}
-        <div className="actions"><button type="button" disabled={loading} onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>{" "}
-        <button className="primary" type="submit" disabled={loading || recording || requestingMic} >
-          {loading ? "Working..." : "Start task"}
+            <button type="button" onClick={() => setRecorded(undefined)}>Remove recording</button>
+            {previewUrl && <audio controls preload="metadata" aria-label="Preview recording" src={previewUrl} />}</>}
+        </div>}
+        <button className="primary" aria-label="Start task" title="Start task" type="submit" disabled={loading || recording || requestingMic || !(text.trim() || attachment || voice || recorded)}>
+          {loading ? "..." : <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>}
         </button>
         </div>
+        {(loading || requestingMic) && <p role="status" aria-live="polite">{requestingMic ? "Waiting for microphone..." : recorded || voice ? "Transcribing and preparing your task..." : "Preparing your task..."}</p>}
       </form>
+      {!text && !recorded && !voice && !attachment && <button className="example" type="button" disabled={loading} onClick={() => setText("Apply for a Python internship. The role asks for a Python project.")}>Load internship example</button>}
       </section>
-      <aside className="panel"><h2>Task history</h2>
-      {!tasks.length && <p>Your saved tasks will appear here.</p>}
-      <ul className="task-history">
-        {tasks.map((task: {id: string; goal: string; status: string}) => (
-          <li key={task.id}>
-            <a href={`/task/${task.id}`}><strong>{task.goal}</strong><span className="status">{task.status.replaceAll("_", " ")}</span></a>
-          </li>
-        ))}
-      </ul></aside>
     </main>
   );
 }

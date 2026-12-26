@@ -1,4 +1,4 @@
-﻿const assert = require("node:assert/strict");
+const assert = require("node:assert/strict");
 const { chromium } = require(process.env.UNSTUCK_PLAYWRIGHT || "playwright-core");
 
 async function main() {
@@ -13,11 +13,25 @@ async function main() {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
+      await page.getByRole("button", { name: "Task history" }).click();
+      const history = page.getByRole("dialog", { name: "Task history" });
+      await history.waitFor();
+      await page.keyboard.press("Escape");
+      await history.waitFor({ state: "hidden" });
+      await page.locator('input[name="audio"]').setInputFiles({
+        name: "interview".repeat(12) + ".wav", mimeType: "audio/wav", buffer: Buffer.from("fixture"),
+      });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.getByRole("button", { name: "Remove audio" }).click();
       await page.getByRole("button", { name: "Record voice note" }).click();
       await page.getByText("Recording, up to 25 seconds").waitFor();
       await page.getByRole("button", { name: "Stop recording" }).click();
       await page.getByText("Recording attached").waitFor();
+      const preview = page.getByLabel("Preview recording");
+      await preview.waitFor();
+      assert.match(await preview.getAttribute("src"), /^blob:/);
       await page.getByRole("button", { name: "Remove recording" }).click();
+      await preview.waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Load internship example" }).click();
       await page.locator('input[name="document"]').setInputFiles({
         name: "brief.md", mimeType: "text/markdown", buffer: Buffer.from("Python required."),
@@ -34,6 +48,10 @@ async function main() {
       assert.equal(response.ok(), true);
       assert.match(await response.text(), /Python course project/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.getByRole("button", { name: "Task history" }).click();
+      await history.locator('a[href="' + new URL(page.url()).pathname + '"]').waitFor();
+      await history.getByRole("button", { name: "Close history" }).click();
+      await history.waitFor({ state: "hidden" });
       assert.deepEqual(errors, []);
       await page.close();
       console.log(`${width}px: recorder, document, conversation, verification and download passed`);

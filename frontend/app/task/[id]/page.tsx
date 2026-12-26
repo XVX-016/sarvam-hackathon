@@ -18,6 +18,7 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
   const [task, setTask] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [answer, setAnswer] = useState("");
+  const [sendingReply, setSendingReply] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,10 +54,10 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
   useEffect(() => { void load(); }, [id]);
 
   useEffect(() => {
-    if (!task || !["planned", "running"].includes(task.status)) return;
+    if (busy || !task || !["planned", "running"].includes(task.status)) return;
     const timer = setInterval(() => { refresh().catch(() => {}); }, 1500);
     return () => clearInterval(timer);
-  }, [task?.status, id]);
+  }, [task?.status, id, busy]);
 
   if (!task) {
     return (
@@ -74,8 +75,13 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   async function onAnswer() {
     if (!blocker) return;
-    await answerBlocker(blocker.id, answer);
-    setAnswer("");
+    setSendingReply(true);
+    try {
+      await answerBlocker(blocker.id, answer.trim());
+      setAnswer("");
+    } finally {
+      setSendingReply(false);
+    }
   }
 
   async function onResume() {
@@ -97,7 +103,7 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
         <section className="conversation" aria-label="Task conversation">
           <h2>Task conversation</h2>
           {conversation.filter(entry => entry.resolved_at).map(entry => (
-            <div key={entry.id}>
+            <div className="chat-turn" key={entry.id}>
               <p className="message"><b>Unstuck</b><br />{entry.question}</p>
               {entry.answer && <p className="message message-reply"><b>You</b><br />{entry.answer}</p>}
             </div>
@@ -107,15 +113,15 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
               <h3>One answer needed</h3>
               <p className="blocker-question">{blocker.question}</p>
               <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
-                <textarea aria-label="Information needed to continue" value={answer} maxLength={4000}
+                <textarea aria-label="Information needed to continue" value={answer} maxLength={4000} disabled={busy}
                   placeholder="Type the missing detail..." onChange={event => setAnswer(event.target.value)} />
-                <button className="primary" disabled={busy || !answer.trim()}>Answer & resume</button>
+                <button className="primary" disabled={busy || !answer.trim()}>{sendingReply ? "Resuming task..." : "Answer & resume"}</button>
               </form>
             </section>
           )}
         </section>
       )}
-      <h2>Execution plan</h2>
+      <h2 className="plan-title">Execution plan <small>{task.steps.filter((step: any) => step.status === "done").length} of {task.steps.length} complete</small></h2>
       <ol className="execution-plan" aria-label="Step timeline">
         {task.steps.map((s: any) => (
           <li key={s.id} data-status={s.status}>
