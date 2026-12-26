@@ -1,0 +1,70 @@
+﻿import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import store
+from app.db.models import Base
+from app.main import app
+
+
+class WorkflowSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite://", poolclass=StaticPool,
+                                    connect_args={"check_same_thread": False})
+        Base.metadata.create_all(self.engine)
+        sessions = patch.object(store, "SessionLocal", sessionmaker(bind=self.engine))
+        sessions.start()
+        self.addCleanup(sessions.stop)
+        self.addCleanup(self.engine.dispose)
+        extraction = patch("app.agent.extract.extract", return_value={"goal": "Test"})
+        extraction.start()
+        self.addCleanup(extraction.stop)
+        self.client = TestClient(app)
+
+    def test_approval_executes_one_time(self):
+        task_id = store.create_task("Calendar review", deadline="2027-01-02")
+        store.add_step(task_id, tool="create_calendar_event", args={}, depends_on=[], risk="high")
+        step_id = store.get_task(task_id)["steps"][0]["id"]
+        with patch("app.agent.loop.execute", return_value={"event_id": "demo"}) as execute:
+            waiting = self.client.post(f"/tasks/{task_id}/run").json()
+            self.assertEqual(waiting["status"], "awaiting_approval")
+            execute.assert_not_called()
+            self.assertEqual(waiting["steps"][0]["args"]["start"], "2027-01-02")
+            approved = self.client.post(f"/steps/{step_id}/approve")
+            self.assertEqual(approved.status_code, 200)
+            self.assertEqual(approved.json()["task"]["status"], "done")
+            self.assertEqual(self.client.post(f"/steps/{step_id}/approve").status_code, 409)
+            execute.assert_called_once()
+
+    def test_failed_verification_does_not_complete_task(self):
+        task_id = store.create_task("Verify export")
+        store.add_step(task_id, tool="verify", args={}, depends_on=[], risk="low")
+        with patch("app.agent.loop.execute", return_value={"verified": False}) as execute:
+            task = self.client.post(f"/tasks/{task_id}/run").json()
+            self.assertEqual(task["status"], "blocked")
+            self.assertEqual(execute.call_count, 3)
+
+    def test_uploads_rejected_before_provider_calls(self):
+        with patch("app.agent.ingest.ingest_file") as ingest:
+            self.assertEqual(self.client.post("/tasks", files={
+                "file": ("unknown.exe", b"x", "application/octet-stream")
+            }).status_code, 415)
+            self.assertEqual(self.client.post("/tasks", files={
+                "file": ("brief.md", b"", "text/plain")
+            }).status_code, 422)
+            ingest.assert_not_called()
+
+    def test_calendar_dates_are_explicit_and_valid(self):
+        from app.tools.calendar import event_times
+
+        self.assertEqual(event_times("2027-01-02"),
+                         ({"date": "2027-01-02"}, {"date": "2027-01-03"}))
+        self.assertEqual(event_times("2027-01-02T10:00:00+05:30")[1],
+                         {"dateTime": "2027-01-02T10:30:00+05:30"})
+        for invalid in ("", "next week", "2027-01-02T10:00:00"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                event_times(invalid)

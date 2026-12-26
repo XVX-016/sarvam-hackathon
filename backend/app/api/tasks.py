@@ -1,6 +1,6 @@
-import os, uuid, shutil
+import uuid
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from app.db import store
 from app.agent import ingest, extract, planner
 from app.agent.policy import risk_for
@@ -10,25 +10,39 @@ UPLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def save_upload(f: UploadFile):
-    dest = UPLOAD_DIR / f"{uuid.uuid4()}_{f.filename}"
-    with open(dest, "wb") as out:
-        shutil.copyfileobj(f.file, out)
+UPLOAD_LIMIT = 10 * 1024 * 1024
+DOCUMENT_TYPES = {".txt", ".md", ".pdf", ".png", ".jpg", ".jpeg"}
+AUDIO_TYPES = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".flac"}
+
+
+def save_upload(upload: UploadFile, allowed_types: set[str]):
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in allowed_types:
+        raise HTTPException(415, "Unsupported attachment format")
+    data = upload.file.read(UPLOAD_LIMIT + 1)
+    if len(data) > UPLOAD_LIMIT:
+        raise HTTPException(413, "Attachments can be at most 10 MB")
+    if not data:
+        raise HTTPException(422, "Attachment is empty")
+    dest = UPLOAD_DIR / f"{uuid.uuid4()}{suffix}"
+    dest.write_bytes(data)
     return str(dest)
 
 
 @router.post("/tasks")
-async def create_task(text: str = Form(None), file: UploadFile = File(None), audio: UploadFile = File(None)):
+def create_task(text: str = Form(None), file: UploadFile = File(None), audio: UploadFile = File(None)):
+    if not (text and text.strip()) and file is None and audio is None:
+        raise HTTPException(422, "Enter a task or attach a file")
     paths = []
     ingested_texts = []
     source_file = None
     if file is not None:
-        p = save_upload(file)
+        p = save_upload(file, DOCUMENT_TYPES)
         paths.append(p)
         source_file = p
         ingested_texts.append(ingest.ingest_file(p)["text"])
     if audio is not None:
-        p = save_upload(audio)
+        p = save_upload(audio, AUDIO_TYPES)
         paths.append(p)
         ingested_texts.append(ingest.ingest_file(p)["text"])
     if text:
@@ -39,7 +53,7 @@ async def create_task(text: str = Form(None), file: UploadFile = File(None), aud
     goal = extracted.get("goal") or (combined[:80] if combined else "Untitled task")
     deadline = extracted.get("deadline")
     facts = store.get_facts()
-    file_path = paths[0] if paths and paths[0] else None
+    file_path = source_file
     audio_path = None
     # detect audio path
     for p in paths:

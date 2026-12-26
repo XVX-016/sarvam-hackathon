@@ -134,3 +134,12 @@ def log_action(step_id, request, result, verified=False):
     s.add(a)
     s.commit()
     s.close()
+
+
+def transition_step(step_id, current, target, **values):
+    from .models import Step
+    with SessionLocal.begin() as session:
+        changed = session.query(Step).filter_by(id=step_id, status=current).update(
+            {"status": target, **values}, synchronize_session=False
+        )
+    return changed == 1

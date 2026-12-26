@@ -36,8 +36,6 @@ def create_draft(to, subject, body, attachment_path=None):
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
     created = service.users().drafts().create(userId="me", body={"message": {"raw": raw}}).execute()
     did = created.get("id")
-    # store in mock_store too for unified verification
-    mock_store.gmail_drafts[did] = {"to": to, "subject": subject, "body": body, "attachment_path": attachment_path}
     return {"draft_id": did, "status": "created"}
 
 
@@ -46,11 +44,7 @@ def get_draft(draft_id):
         return mock_store.get_gmail_draft(draft_id)
     creds = get_credentials()
     if creds is None:
-        return mock_store.get_gmail_draft(draft_id)
+        raise RuntimeError("Google OAuth is required to verify a live draft")
     from googleapiclient.discovery import build
     service = build("gmail", "v1", credentials=creds)
-    try:
-        d = service.users().drafts().get(userId="me", id=draft_id).execute()
-        return d
-    except Exception:
-        return mock_store.get_gmail_draft(draft_id)
+    return service.users().drafts().get(userId="me", id=draft_id).execute()

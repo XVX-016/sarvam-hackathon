@@ -32,3 +32,5 @@ AGENTS.md
 # OS noise
 .DS_Store
 Thumbs.db
+
+.venv/

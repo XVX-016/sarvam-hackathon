@@ -39,3 +39,10 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - Deployment of backend and frontend to a public link.
 - Demo video.
 - Leaderboard update, social posts tagging @SarvamAI and @SarvamForDevs, and final Discord submission.
+
+## Workflow hardening
+
+- Next.js accepts document and voice attachments and shows pending action details with approve and reject controls.
+- Live Gmail drafts and Calendar events require approval. A step can be claimed once, and failed external writes are held for review. External verification requires a provider response.
+- Calendar follow-up is planned only when a deadline is present. Date-only deadlines use an all-day event. Time-specific events require timezone offsets.
+- Verified with four isolated workflow tests and a production Next.js build. Live Google and Sarvam verification require credentials.
