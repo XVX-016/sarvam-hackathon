@@ -71,3 +71,10 @@ Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-rec
 - The reviewed build completed one synthetic internship task with live Vision, 105B, Prism, and Bulbul. The task paused for a reply, resumed, and exposed the verified mock Gmail draft and playable audio.
 - The Bulbul WAV was uploaded back through Saaras. The transcript was stored with its new task. Google remained in demo mode.
 - Chromium separately passed local microphone capture with a simulated device, Markdown intake, the conversation, and draft download at desktop and mobile sizes.
+
+## Day 2 checkpoint evidence
+
+- **Problem:** Internship applications stall when requirements are buried in documents and the next action is unclear.
+- **Product:** Sarvam Vision through Document AI Parse reads a synthetic internship brief. FastAPI sends the file to Sarvam and stores text blocks with page references. Next.js displays that evidence beside the task conversation.
+- **Live acceptance:** The synthetic workflow exercised Vision, 105B, Prism, Bulbul, and Saaras. Google used mock tools. The submitted-ready clip and write-up are distributed separately from the source bundle.
+- **CI and delivery:** Pull requests run workflow tests and production browser acceptance. Successful main runs archive a tested build for review. Public deployment remains separate.
