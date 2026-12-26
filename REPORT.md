@@ -65,3 +65,9 @@ Verified with five workflow tests, a TypeScript check, and an HTTP intake-to-rec
 - The task page can download an email draft once its matching Gmail receipt is verified. The portable copy omits the recipient and includes the prepared body.
 - Completed Bulbul briefings have inline audio controls. The audio route serves only the saved file for the selected task.
 - Eight focused tests and TypeScript passed. Chromium verified the local recording, Markdown intake, conversation, mock receipt, and email draft download.
+
+## Live acceptance
+
+- The reviewed build completed one synthetic internship task with live Vision, 105B, Prism, and Bulbul. The task paused for a reply, resumed, and exposed the verified mock Gmail draft and playable audio.
+- The Bulbul WAV was uploaded back through Saaras. The transcript was stored with its new task. Google remained in demo mode.
+- Chromium separately passed local microphone capture with a simulated device, Markdown intake, the conversation, and draft download at desktop and mobile sizes.

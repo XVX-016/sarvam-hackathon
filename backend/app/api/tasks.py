@@ -1,3 +1,4 @@
+import logging
 import uuid
 from email.message import EmailMessage
 from email.policy import SMTP
@@ -9,6 +10,7 @@ from app.agent import ingest, extract, planner
 from app.agent.policy import offline_demo, risk_for
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -59,6 +61,7 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
     except HTTPException:
         raise
     except Exception as error:
+        logger.warning("Intake failed: %s (provider status %s)", type(error).__name__, getattr(error, "status_code", None))
         raise HTTPException(502, "Could not read or understand the input. Check the attachment and Sarvam configuration.") from error
 
     goal = extracted.get("goal") or combined[:80]
