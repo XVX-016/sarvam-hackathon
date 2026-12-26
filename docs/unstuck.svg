@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 416 120" width="416" height="120" role="img" aria-labelledby="title">
+  <title id="title">Unstuck</title>
+  <rect width="416" height="120" rx="24" fill="#0b0b0c"/>
+  <g fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#fafafa" d="M32 36v30a24 24 0 0 0 48 0V50"/>
+    <path stroke="#ffce54" d="M80 57V29M65 44l15-15 15 15"/>
+  </g>
+  <text x="119" y="82" fill="#fafafa" font-family="Arial, Helvetica, sans-serif" font-size="69" font-weight="700" letter-spacing="-3">un<tspan fill="#c8cbd0" font-weight="400">stuck</tspan><tspan fill="#ffce54">.</tspan></text>
+</svg>

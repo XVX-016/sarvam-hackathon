@@ -8,7 +8,7 @@ Built by **byte_me** for the Sarvam AI Year-End Hackathon 2026 · Stop Procrasti
 
 [Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Sarvam integrations](#sarvam-integrations) · [Tests](#tests-and-delivery) · [Engineering handover](HANDOVER.md)
 
-![Unstuck desktop workspace with the internship example and a Markdown brief attached](docs/workspace.png)
+![Unstuck logo](docs/unstuck.svg)
 
 ## Run locally
 
