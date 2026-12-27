@@ -4,8 +4,9 @@ import uuid
 from email.message import EmailMessage
 from email.policy import SMTP
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from fastapi.responses import FileResponse, Response
+from app.auth import current_user
 from app.db import store
 from app.agent import ingest, extract, planner
 from app.agent.policy import offline_demo, risk_for
@@ -21,7 +22,7 @@ DOCUMENT_TYPES = {".txt", ".md", ".pdf", ".png", ".jpg", ".jpeg"}
 AUDIO_TYPES = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".flac"}
 
 
-def save_upload(upload: UploadFile, allowed_types: set[str]):
+def save_upload(upload: UploadFile, allowed_types: set[str], user_id: str):
     suffix = Path(upload.filename or "").suffix.lower()
     if suffix not in allowed_types:
         raise HTTPException(415, "Unsupported attachment format")
@@ -30,13 +31,16 @@ def save_upload(upload: UploadFile, allowed_types: set[str]):
         raise HTTPException(413, "Attachments can be at most 10 MB")
     if not data:
         raise HTTPException(422, "Attachment is empty")
-    dest = UPLOAD_DIR / f"{uuid.uuid4()}{suffix}"
+    user_dir = UPLOAD_DIR / user_id
+    user_dir.mkdir(parents=True, exist_ok=True)
+    dest = user_dir / f"{uuid.uuid4()}{suffix}"
     dest.write_bytes(data)
     return str(dest)
 
 
 @router.post("/tasks")
-def create_task(text: str = Form(None), file: UploadFile = File(None), audio: UploadFile = File(None)):
+def create_task(text: str = Form(None), file: UploadFile = File(None), audio: UploadFile = File(None),
+                user: str = Depends(current_user)):
     if not (text and text.strip()) and file is None and audio is None:
         raise HTTPException(422, "Enter a task or attach a file")
     if offline_demo() and (audio is not None or (file is not None and Path(file.filename or "").suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg"})):
@@ -45,10 +49,10 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
     source_file = audio_path = None
     try:
         if file is not None:
-            source_file = save_upload(file, DOCUMENT_TYPES)
+            source_file = save_upload(file, DOCUMENT_TYPES, user)
             evidence["parse_document"] = ingest.ingest_file(source_file)
         if audio is not None:
-            audio_path = save_upload(audio, AUDIO_TYPES)
+            audio_path = save_upload(audio, AUDIO_TYPES, user)
             evidence["transcribe_audio"] = {"transcript": ingest.ingest_file(audio_path)["text"]}
         combined = "\n\n".join(part for part in [
             text, evidence.get("parse_document", {}).get("text"),
@@ -62,7 +66,7 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
         if not file and re.search(r"\b(attached|uploaded)\s+(pdf|document|file|image)\b", request, re.I):
             raise HTTPException(422, "Attach the referenced file before starting this task.")
         if planner.application_requested(request):
-            extracted = extract.extract(combined)
+            extracted = extract.extract(combined, user_id=user)
         else:
             extracted = {"goal": request[:120] or "Review uploaded material"}
     except HTTPException:
@@ -73,9 +77,9 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
 
     goal = extracted.get("goal") or combined[:80]
     deadline = extracted.get("deadline")
-    steps = planner.plan(goal, extracted, {}, file_path=source_file, audio_path=audio_path, request=request)
+    steps = planner.plan(goal, extracted, store.get_facts(user), file_path=source_file, audio_path=audio_path, request=request)
 
-    task_id = store.create_task(goal=goal, deadline=deadline, source_file=source_file, status="planned")
+    task_id = store.create_task(goal=goal, user_id=user, deadline=deadline, source_file=source_file, status="planned")
     for st in steps:
         tool = st["tool"]
         args = st["args"]
@@ -90,11 +94,11 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
 
 
 @router.get("/tasks")
-def list_tasks():
+def list_tasks(user: str = Depends(current_user)):
     from app.db.store import SessionLocal
     from app.db.models import Task
     s = SessionLocal()
-    rows = s.query(Task).order_by(Task.created_at.desc()).all()
+    rows = s.query(Task).filter(Task.user_id == user).order_by(Task.created_at.desc()).all()
     out = [{"id": t.id, "goal": t.goal, "status": t.status, "deadline": t.deadline,
             "created_at": str(t.created_at)} for t in rows]
     s.close()
@@ -102,15 +106,16 @@ def list_tasks():
 
 
 @router.get("/tasks/{task_id}")
-def get_task(task_id: str):
-    t = store.get_task(task_id)
+def get_task(task_id: str, user: str = Depends(current_user)):
+    t = store.get_task(task_id, user)
     if not t:
         raise HTTPException(404, "Task not found")
     return t
 
+
 @router.get("/tasks/{task_id}/draft")
-def download_draft(task_id: str):
-    task = get_task(task_id)
+def download_draft(task_id: str, user: str = Depends(current_user)):
+    task = get_task(task_id, user)
     completed = [step for step in task["steps"] if step["status"] == "done"]
     verified_ids = {
         (step["result"] or {}).get("id")
@@ -130,8 +135,8 @@ def download_draft(task_id: str):
 
 
 @router.get("/tasks/{task_id}/summary")
-def play_summary(task_id: str):
-    task = get_task(task_id)
+def play_summary(task_id: str, user: str = Depends(current_user)):
+    task = get_task(task_id, user)
     if not any(step["tool"] == "speak_summary" and step["status"] == "done"
                and (step["result"] or {}).get("audio_path") for step in task["steps"]):
         raise HTTPException(404, "No voice briefing is available")

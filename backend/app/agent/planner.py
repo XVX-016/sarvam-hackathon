@@ -8,12 +8,17 @@ def restricted(request):
 
 def application_requested(request):
     text = request.casefold()
+    # A pasted job or internship posting should run the application workflow even
+    # when its text contains phrases such as "do not send attachments".
+    if re.search(r"\b(?:intern|internship|job|position|role)\b", text) and re.search(
+            r"\b(?:apply|application|resume|requirements|how to)\b", text):
+        return True
     if restricted(text):
         return False
     return bool(re.search(
         r"\bapply\s+(?:for|to)\b.*\b(?:internship|job|position|role)\b|\b(?:internship|job) application\b|"
-        r"\bprepare my application\b|\binternship\b.*\bapply\b|^[a-z -]+ internship\b|"
-        r"इंटर्नशिप.*आवेदन", text))
+        r"\bprepare my application\b|\bintern(?:ship)?\b.*\bapply\b|^[a-z -]+ internship\b|"
+        r"इंटर्नशिप.*आवेदन", text, re.S))
 
 
 def plan(goal, extracted, facts, file_path=None, audio_path=None, *, request=None):

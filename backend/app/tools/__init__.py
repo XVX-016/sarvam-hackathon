@@ -31,10 +31,10 @@ def execute(tool, args, ctx):
         return {"transcript": transcript}
 
     if tool == "get_facts":
-        return {"facts": store.get_facts()}
+        return {"facts": store.get_facts(ctx.get("user_id"))}
 
     if tool == "save_fact":
-        store.save_fact(args["key"], args["value"], args.get("source", "user reply"))
+        store.save_fact(args["key"], args["value"], args.get("source", "user reply"), ctx.get("user_id"))
         return {"saved": args["key"]}
 
     if tool == "classify_blocker" and policy.offline_demo():
@@ -74,7 +74,8 @@ def execute(tool, args, ctx):
     if tool == "tailor_resume":
         job_text = args.get("job_text") or ctx.get("ingested_text", "")
         r = resume.tailor(job_text, role=args.get("role"), requirements=args.get("requirements"),
-                          replies=[result["answer"] for result in ctx["results"].values() if result.get("answer")])
+                          replies=[result["answer"] for result in ctx["results"].values() if result.get("answer")],
+                          user_id=ctx.get("user_id"))
         return r
 
     if tool == "create_gmail_draft":
@@ -110,7 +111,7 @@ def execute(tool, args, ctx):
 
     if tool == "ask_user":
         q = args.get("question", "What is missing?")
-        bid = store.add_blocker(task_id, step_id, args.get("blocker_type", "missing_info"), q)
+        bid = store.add_blocker(task_id, ctx.get("user_id"), step_id, args.get("blocker_type", "missing_info"), q)
         return {"blocker_id": bid, "question": q}
 
     if tool == "verify":
