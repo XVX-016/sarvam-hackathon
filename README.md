@@ -49,7 +49,7 @@ The main demo is the live app at **[unstuck-beta.vercel.app](https://unstuck-bet
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
-1. Choose **Load internship example**. Review the fictional Northstar Labs brief and its deadline seven days from today. You can remove the brief to attach your own.
+1. Choose **Internship application**. Review the fictional Northstar Labs brief and its deadline seven days from today. You can remove the brief to attach your own.
 2. Press **Enter** or click the arrow to start. Use **Shift+Enter** for a new line.
 3. When Unstuck asks which project to include, enter “I built a Python API that helped my lab clean survey data.” Select **Answer & resume**.
 4. Open the execution plan. Check the separate mock calendar and draft receipts, then select **Download email draft**. Check that your project is mentioned.
@@ -77,13 +77,31 @@ To enable live processing, set `SARVAM_API_KEY` in the backend environment and r
 
 If recording works but submission fails, check [the backend key status](http://127.0.0.1:8000/api/health). The **Demo mode** badge describes Google services and can appear while Sarvam is active.
 
+## Other tasks to try
+
+Choose an example below the empty composer, edit the request, then press the arrow to start. Use demo mode without a key for repeatable results.
+
+| Request | Expected result |
+| --- | --- |
+| Give me exactly three steps to prepare for a team demo. No external actions. | Three items in the Result section, with no connected tools |
+| Draft a polite email requesting an assignment extension. Do not send it. | Draft text, with no Gmail operation |
+| Schedule a project meeting tomorrow at 3 PM. | Confirm the date and time in your local timezone, then inspect the simulated event receipt |
+| Summarize the attached PDF. | Without a file, intake asks for the attachment |
+
+### Use your results
+
+The task page shows progress while the agent works. Search **Task history** by task name or status to return later. Check off individual steps in a generated checklist. Checkmarks stay in this browser on this device. **Copy result** and **Download text** include the current checkmarks. The execution plan tracks agent work separately.
+
 ## How a task moves through the system
 
 ~~~mermaid
 flowchart TD
     A[Next.js chat] --> B[FastAPI intake and extraction]
     B --> C[Build a plan with dependencies]
-    C --> D[Run ready steps and classify the blocker]
+    C -->|Text only| T[Compose and validate the result]
+    C -->|Meeting| M[Confirm time and offset]
+    M --> F
+    C -->|Application| D[Run ready steps and classify the blocker]
     D -->|Missing detail| E[Save progress and ask a question]
     E -->|User replies| D
     D -->|Real Google action| F[Review and approve]
@@ -94,7 +112,13 @@ flowchart TD
     D <--> J[(SQLite task history)]
 ~~~
 
-The [planner](backend/app/agent/planner.py) builds an application-specific plan. The [execution loop](backend/app/agent/loop.py) uses [stored state](backend/app/db/store.py) to resume work. An extracted deadline can add a calendar step. See the [interactive API reference](http://127.0.0.1:8000/docs) for request formats.
+The [planner](backend/app/agent/planner.py) builds an application-specific plan. The [execution loop](backend/app/agent/loop.py) uses [stored state](backend/app/db/store.py) to resume work. An application deadline adds a calendar step when the request also mentions scheduling. See the [interactive API reference](http://127.0.0.1:8000/docs) for request formats.
+
+### Audit follow-up
+
+The original planner always built the application graph. The [intake route](backend/app/api/tasks.py) now separates user instructions from attached evidence for routing. The [planner](backend/app/agent/planner.py) selects a bounded tool set. The new [text composer](backend/app/agent/deliverable.py) uses structured Sarvam output in live mode and limited examples offline. The executor checks nonempty, distinct items and supported explicit counts. These checks cannot establish factual accuracy. The [reply endpoint](backend/app/api/approvals.py) commits the answer and step transition together and rejects duplicate replies.
+
+Routing remains rule-based and can misunderstand unfamiliar phrasing or languages. Unsupported offline requests may stop without a result. Multiple file intake, cancellation, general semantic verification and per-user access controls remain open. The separate review screen still uses its own application workflow.
 
 ## Configuration and limits
 
@@ -146,7 +170,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety -v
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow and safety suite | 26 tests passed |
+| Backend workflow and safety suite | 29 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |

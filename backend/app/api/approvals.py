@@ -33,16 +33,33 @@ def approve_step(step_id: str, approved: bool = True, user: str = Depends(curren
 def answer_blocker(blocker_id: str, answer: str = Form(...), user: str = Depends(current_user)):
     if not answer.strip() or len(answer) > 4000:
         raise HTTPException(422, "Enter a reply of up to 4,000 characters")
-    blocker = store.get_blocker(blocker_id, user)
-    if not blocker:
-        raise HTTPException(404, "blocker not found")
-    task_id = blocker["task_id"]
-    step_id = blocker["step_id"]
-    store.resolve_blocker(blocker_id, user, answer)
+    from datetime import datetime, timezone
+    from app.db.models import Blocker, Step, Task
+    from app.tools.calendar import event_times
 
-    # also unblock the step
-    if step_id:
-        store.update_step(step_id, status="done", result={"answer": answer})
+    with store.SessionLocal() as session:
+        blocker = session.get(Blocker, blocker_id)
+        if not blocker:
+            raise HTTPException(404, "Blocker not found")
+        # ownership check: the blocker's task must belong to this user
+        task = session.query(Task).filter(Task.id == blocker.task_id, Task.user_id == user).first()
+        if not task:
+            raise HTTPException(404, "Blocker not found")
+        if blocker.type == "event_time":
+            try:
+                start, _ = event_times(answer.strip())
+                if "dateTime" not in start:
+                    raise ValueError
+            except ValueError:
+                raise HTTPException(422, "Include a date, time and UTC offset, e.g. 2027-01-12T15:00:00+05:30.")
+        task_id = blocker.task_id
+        changed = session.query(Step).filter_by(id=blocker.step_id, status="blocked").update(
+            {"status": "done", "result": {"answer": answer}})
+        if not changed or blocker.resolved_at:
+            raise HTTPException(409, "This question has already been answered.")
+        blocker.answer = answer
+        blocker.resolved_at = datetime.now(timezone.utc)
+        session.commit()
 
     result = loop.run_task(task_id, user)
     return {"status": "resumed", "task": result}
