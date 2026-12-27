@@ -15,6 +15,11 @@ def execute(tool, args, ctx):
     task_id = ctx.get("task_id")
     step_id = ctx.get("step_id")
 
+    if tool == "compose_result":
+        from app.agent.deliverable import compose
+        documents = [r["text"] for r in ctx["results"].values() if r.get("text")]
+        return compose(args["original_text"], documents)
+
     if tool == "parse_document":
         path = args.get("path") or ctx.get("file_path")
         from app.agent.ingest import ingest_file

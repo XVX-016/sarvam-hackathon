@@ -3,7 +3,7 @@ import { use, useEffect, useState } from "react";
 import { getTask, answerBlocker, runTask, approveStep, taskOutputUrl } from "../../../lib/api";
 
 const stepTitles: Record<string, string> = {
-  get_facts: "Load saved details", parse_document: "Read document", transcribe_audio: "Transcribe voice note",
+  compose_result: "Prepare result", get_facts: "Load saved details", parse_document: "Read document", transcribe_audio: "Transcribe voice note",
   classify_blocker: "Identify blocker", tailor_resume: "Prepare application material", ask_user: "Ask for details",
   create_gmail_draft: "Prepare email draft", create_calendar_event: "Prepare calendar event",
   verify: "Verify result", speak_summary: "Prepare completion briefing",
@@ -121,6 +121,16 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
           )}
         </section>
       )}
+      {task.steps.filter((step: any) => step.tool === "compose_result").map((step: any) => (
+        <section key={step.id} aria-label="Task result">
+          <details><summary>Original request</summary><pre>{step.args.original_text}</pre></details>
+          {step.status === "done" && step.result?.items && <>
+            <h2>Result</h2>
+            {step.result.items.length === 1 ? <pre>{step.result.items[0]}</pre> :
+              <ol>{step.result.items.map((item: string) => <li key={item}>{item}</li>)}</ol>}
+          </>}
+        </section>
+      ))}
       <h2 className="plan-title">Execution plan <small>{task.steps.filter((step: any) => step.status === "done").length} of {task.steps.length} complete</small></h2>
       <ol className="execution-plan" aria-label="Step timeline">
         {task.steps.map((s: any) => (

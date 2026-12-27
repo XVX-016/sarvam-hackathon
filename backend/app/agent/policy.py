@@ -1,6 +1,7 @@
 import os
 
 RISK_BY_TOOL = {
+    "compose_result": "low",
     "parse_document": "low",
     "transcribe_audio": "low",
     "get_facts": "low",

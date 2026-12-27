@@ -31,24 +31,29 @@ def approve_step(step_id: str, approved: bool = True):
 def answer_blocker(blocker_id: str, answer: str = Form(...)):
     if not answer.strip() or len(answer) > 4000:
         raise HTTPException(422, "Enter a reply of up to 4,000 characters")
-    store.resolve_blocker(blocker_id, answer)
-    # find task via blocker
-    from app.db.store import SessionLocal
-    from app.db.models import Blocker
-    s = SessionLocal()
-    b = s.query(Blocker).filter(Blocker.id == blocker_id).first()
-    if not b:
-        s.close()
-        raise HTTPException(404, "blocker not found")
-    task_id = b.task_id
-    step_id = b.step_id
-    s.close()
+    from datetime import datetime, timezone
+    from app.db.models import Blocker, Step
+    from app.tools.calendar import event_times
 
-    # save fact from answer if step is ask_user
-    # also unblock the step
-    if step_id:
-        store.update_step(step_id, status="done", result={"answer": answer})
-    # save as fact (generic key)
+    with store.SessionLocal() as session:
+        blocker = session.get(Blocker, blocker_id)
+        if not blocker:
+            raise HTTPException(404, "Blocker not found")
+        if blocker.type == "event_time":
+            try:
+                start, _ = event_times(answer.strip())
+                if "dateTime" not in start:
+                    raise ValueError
+            except ValueError:
+                raise HTTPException(422, "Include a date, time and UTC offset, e.g. 2027-01-12T15:00:00+05:30.")
+        task_id = blocker.task_id
+        changed = session.query(Step).filter_by(id=blocker.step_id, status="blocked").update(
+            {"status": "done", "result": {"answer": answer}})
+        if not changed or blocker.resolved_at:
+            raise HTTPException(409, "This question has already been answered.")
+        blocker.answer = answer
+        blocker.resolved_at = datetime.now(timezone.utc)
+        session.commit()
 
     result = loop.run_task(task_id)
     return {"status": "resumed", "task": result}

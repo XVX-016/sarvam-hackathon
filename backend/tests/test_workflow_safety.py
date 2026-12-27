@@ -92,7 +92,7 @@ class WorkflowSafetyTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}), \
                 patch("app.agent.extract.extract", extract_task):
-            created = self.client.post("/tasks", data={"text": "Prepare my application"}, files={
+            created = self.client.post("/tasks", data={"text": "Prepare my application and add the deadline to my calendar"}, files={
                 "file": ("role.md", b"Role: Python Intern\nDeadline: 2027-01-20", "text/markdown")
             }).json()
             path = "/tasks/" + created["task_id"]
@@ -113,6 +113,52 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertIn(answer, mail.get_content())
             self.assertNotIn("resume attached", mail.get_content())
             self.assertIsNone(extract_task("Deadline: 2027-02-30")["deadline"])
+
+    def test_local_requests_have_no_external_steps(self):
+        requests = [
+            ("Write a checklist of exactly three steps for preparing a 15-minute team demo tomorrow, "
+             "based only on this message. No emails, calendar events or external actions. "
+             "No extra information is required.", 3),
+            ("Give me exactly three steps to prepare for a team demo. No external actions.", 3),
+            ("Draft a polite email requesting an assignment extension. Do not send it.", 1),
+            ("Plan my student assignment.", 3),
+        ]
+        with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
+            for request, count in requests:
+                with self.subTest(request=request):
+                    created = self.client.post("/tasks", data={"text": request}).json()
+                    path = "/tasks/" + created["task_id"]
+                    task = self.client.post(path + "/run").json()
+                    self.assertEqual(task["status"], "done")
+                    self.assertEqual(task["blockers"], [])
+                    self.assertEqual([s["tool"] for s in task["steps"]], ["compose_result"])
+                    step = task["steps"][0]
+                    self.assertEqual(step["args"]["original_text"], request)
+                    self.assertEqual(len(step["result"]["items"]), count)
+                    self.assertEqual(self.client.get(path + "/draft").status_code, 404)
+
+    def test_meeting_needs_timezone_and_rejects_duplicate_reply(self):
+        with patch.dict("os.environ", {"DEMO_MODE": "true", "SARVAM_API_KEY": ""}):
+            created = self.client.post("/tasks", data={"text": "Schedule a project meeting tomorrow at 3 PM."}).json()
+            task = self.client.post("/tasks/" + created["task_id"] + "/run").json()
+            self.assertEqual([s["tool"] for s in task["steps"]], ["ask_user", "create_calendar_event", "verify"])
+            path = "/blockers/" + task["blockers"][0]["id"] + "/answer"
+            self.assertEqual(self.client.post(path, data={"answer": "15:00"}).status_code, 422)
+            reply = {"answer": "2027-01-12T15:00:00+05:30"}
+            done = self.client.post(path, data=reply).json()["task"]
+            self.assertEqual(done["status"], "done")
+            self.assertTrue(done["steps"][-1]["result"]["verified"])
+            self.assertEqual(self.client.post(path, data=reply).status_code, 409)
+
+    def test_missing_pdf_and_wrong_count_do_not_succeed(self):
+        missing = self.client.post("/tasks", data={"text": "Summarize the attached PDF."})
+        self.assertEqual(missing.status_code, 422)
+        with patch("app.agent.deliverable.offline_demo", return_value=False), patch("app.agent.deliverable.chat") as chat:
+            chat.return_value.content = '{"items":["One","Two"]}'
+            created = self.client.post("/tasks", data={"text": "Give me exactly three steps."}).json()
+            task = self.client.post("/tasks/" + created["task_id"] + "/run").json()
+            self.assertEqual(task["status"], "blocked")
+            self.assertEqual(chat.call_count, 1)
 
     def test_voice_and_document_evidence_persists_without_second_ingestion(self):
         with patch("app.api.tasks.offline_demo", return_value=False), \
@@ -258,7 +304,9 @@ class WorkflowSafetyTests(unittest.TestCase):
 
         without = plan("Apply", {"goal": "Apply", "deadline": None, "missing": ["Date"]}, {})
         self.assertNotIn("create_calendar_event", [step["tool"] for step in without])
-        with_deadline = plan("Apply", {"goal": "Apply", "deadline": "2027-03-15", "missing": []}, {})
+        unrequested = plan("Apply", {"deadline": "2027-03-15"}, {})
+        self.assertNotIn("create_calendar_event", [step["tool"] for step in unrequested])
+        with_deadline = plan("Apply for the internship and add a calendar reminder", {"goal": "Apply", "deadline": "2027-03-15", "missing": []}, {})
         calendar = next(step for step in with_deadline if step["tool"] == "create_calendar_event")
         self.assertEqual(calendar["depends_on"], [])
 

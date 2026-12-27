@@ -13,6 +13,13 @@ async function main() {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
+      await page.getByLabel("Task description").fill("Give me exactly three steps to prepare for a team demo. No external actions.");
+      await page.getByRole("button", { name: "Start task" }).click();
+      const result = page.getByRole("region", { name: "Task result" });
+      await result.locator("li").first().waitFor();
+      assert.equal(await result.locator("li").count(), 3);
+      assert.equal(await page.locator(".execution-plan li").count(), 1);
+      await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
       const orbit = page.locator(".orbit");
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await orbit.evaluate(svg => {

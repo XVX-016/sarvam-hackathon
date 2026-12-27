@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from email.message import EmailMessage
 from email.policy import SMTP
@@ -57,7 +58,13 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
             raise HTTPException(422, "The task contains no readable text")
         if len(combined) > 30000:
             raise HTTPException(413, "Combined task input exceeds 30,000 characters")
-        extracted = extract.extract(combined)
+        request = "\n".join(part for part in [text, evidence.get("transcribe_audio", {}).get("transcript")] if part).strip()
+        if not file and re.search(r"\b(attached|uploaded)\s+(pdf|document|file|image)\b", request, re.I):
+            raise HTTPException(422, "Attach the referenced file before starting this task.")
+        if planner.application_requested(request):
+            extracted = extract.extract(combined)
+        else:
+            extracted = {"goal": request[:120] or "Review uploaded material"}
     except HTTPException:
         raise
     except Exception as error:
@@ -66,7 +73,7 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
 
     goal = extracted.get("goal") or combined[:80]
     deadline = extracted.get("deadline")
-    steps = planner.plan(goal, extracted, store.get_facts(), file_path=source_file, audio_path=audio_path)
+    steps = planner.plan(goal, extracted, {}, file_path=source_file, audio_path=audio_path, request=request)
 
     task_id = store.create_task(goal=goal, deadline=deadline, source_file=source_file, status="planned")
     for st in steps:

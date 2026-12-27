@@ -118,6 +118,8 @@ def run_task(task_id):
             if tool == "create_calendar_event":
                 if not args.get("title"):
                     args["title"] = f"Apply: {extracted.get('role') or task['goal']}"
+                if "time_step" in args:
+                    args["start"] = results[args["time_step"]]["answer"].strip()
                 if not args.get("start"):
                     args["start"] = task.get("deadline") or ""
                 if not args.get("description"):
@@ -135,7 +137,7 @@ def run_task(task_id):
                     if "email" in k.lower():
                         user_email = v.get("value", "")
                 if not args.get("to"):
-                    args["to"] = user_email or "recipient@example.com"
+                    args["to"] = user_email or ("recipient@example.com" if policy.offline_demo() else "")
                 if not args.get("subject"):
                     args["subject"] = f"Application: {extracted.get('role') or task['goal']}"
                 if not args.get("body"):
@@ -181,8 +183,8 @@ def run_task(task_id):
             if tool == "classify_blocker":
                 try:
                     res = execute(tool, args, ctx)
-                except Exception as e:
-                    res = {"blocker_type": "none", "error": str(e)}
+                except Exception:
+                    res = {"blocker_type": "unclear_goal", "error": "Could not classify the blocker."}
                 results[i] = res
                 store.update_step(sid, status="done", result=res, attempts=step.get("attempts", 0) + 1)
                 progressed = True
@@ -201,7 +203,9 @@ def run_task(task_id):
                 missing = extracted.get("missing") or []
                 if missing and (not args.get("question") or args.get("question") == "What is missing?"):
                     args["question"] = f"What is the {missing[0]}?"
-                args["blocker_type"] = (cb_result or {}).get("blocker_type", "missing_info")
+                if args.get("question") == "What is missing?" or (policy.offline_demo() and missing):
+                    args["question"] = "Which project should the application highlight? Describe what you built and who it helped."
+                args["blocker_type"] = (cb_result or {}).get("blocker_type", args.get("blocker_type", "missing_info"))
                 res = execute(tool, args, ctx)
                 results[i] = res
                 store.update_step(sid, status="blocked", result=res, attempts=step.get("attempts", 0) + 1)
@@ -223,12 +227,17 @@ def run_task(task_id):
                 progressed = True
             except Exception as e:
                 attempts += 1
-                if risk == "low" and attempts < 3:
+                if tool == "speak_summary":
+                    store.update_step(sid, status="skipped", result={"error": "Voice briefing unavailable."}, attempts=attempts)
+                    progressed = True
+                    continue
+                if risk == "low" and tool != "compose_result" and attempts < 3:
                     store.update_step(sid, status="pending", attempts=attempts)
                     progressed = True
                 else:
                     # block with explanation
-                    res = {"error": str(e)}
+                    res = {"error": ("Could not produce the requested result. Check the request and Sarvam configuration."
+                                     if tool == "compose_result" else str(e))}
                     results[i] = res
                     store.update_step(sid, status="blocked", result=res, attempts=attempts)
                     store.update_task_status(task_id, "blocked")
