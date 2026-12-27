@@ -10,7 +10,12 @@ export default function TaskHistory() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [message, setMessage] = useState("");
 
+  const [query, setQuery] = useState("");
+  const visible = tasks.filter(task => [task.goal, task.status.replaceAll("_", " ")]
+    .some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
+
   async function open() {
+    setQuery("");
     drawer.current?.showModal();
     setMessage("Loading tasks...");
     try {
@@ -31,9 +36,11 @@ export default function TaskHistory() {
           <h2 id="history-title">Task history</h2>
           <button aria-label="Close history" onClick={() => drawer.current?.close()}>&times;</button>
         </header>
+        <input type="search" aria-label="Search task history" placeholder="Search by task or status" value={query} onChange={event => setQuery(event.target.value)} />
+        {!message && !visible.length && <p role="status">No matching tasks.</p>}
         {message ? <p role="status">{message}</p> : (
           <ul className="task-history">
-            {tasks.map(task => (
+            {visible.map(task => (
               <li key={task.id}>
                 <a href={`/task/${task.id}`}>
                   <strong>{task.goal}</strong>

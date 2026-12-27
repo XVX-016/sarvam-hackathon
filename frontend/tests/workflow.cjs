@@ -25,8 +25,22 @@ async function main() {
       const result = page.getByRole("region", { name: "Task result" });
       await result.locator("li").first().waitFor();
       assert.equal(await result.locator("li").count(), 3);
+      await result.getByRole("checkbox").first().check();
+      await page.reload();
+      await result.getByText("1 of 3 checked on this device").waitFor();
+      const download = page.waitForEvent("download");
+      await result.getByText("Download text").click();
+      const file = await download;
+      assert.match(require("node:fs").readFileSync(await file.path(), "utf8"), /^\[x\] /);
       assert.equal(await page.locator(".execution-plan li").count(), 1);
       await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
+      await examples.getByRole("button", { name: "Project meeting" }).click();
+      await page.getByRole("button", { name: "Start task" }).click();
+      await page.locator('input[type="datetime-local"]').fill("2027-02-02T15:00");
+      await page.getByRole("button", { name: "Answer & resume" }).click();
+      await page.getByText("Verified receipt", {exact: false}).waitFor();
+      assert.equal(await page.getByText("Gmail draft result").count(), 0);
+      await page.getByRole("link", {name:"New task"}).click();
       const orbit = page.locator(".orbit");
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await orbit.evaluate(svg => {
@@ -86,6 +100,10 @@ async function main() {
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.getByRole("button", { name: "Task history" }).click();
+      const search = history.getByRole("searchbox");
+      await search.fill("unmatched-search-8374");
+      await history.getByText("No matching tasks.").waitFor();
+      await search.fill("Northstar");
       await history.locator('a[href="' + new URL(page.url()).pathname + '"]').waitFor();
       await history.getByRole("button", { name: "Close history" }).click();
       await history.waitFor({ state: "hidden" });

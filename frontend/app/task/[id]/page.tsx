@@ -1,4 +1,5 @@
 "use client";
+import TaskResult from "../../task-result";
 import { use, useEffect, useState } from "react";
 import { getTask, answerBlocker, runTask, approveStep, taskOutputUrl } from "../../../lib/api";
 
@@ -11,7 +12,7 @@ const stepTitles: Record<string, string> = {
 
 const approvalFields = ["title", "start", "end", "to", "subject", "body", "description"];
 
-type ConversationEntry = { id: string; question: string; answer?: string; resolved_at?: string };
+type ConversationEntry = { type: string; id: string; question: string; answer?: string; resolved_at?: string };
 
 export default function TaskView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -55,14 +56,22 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   useEffect(() => {
     if (busy || !task || !["planned", "running"].includes(task.status)) return;
-    const timer = setInterval(() => { refresh().catch(() => {}); }, 1500);
-    return () => clearInterval(timer);
-  }, [task?.status, id, busy]);
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const updated = await getTask(id);
+        if (active) setTask(updated);
+      } catch {
+        if (active) setError("Connection lost. Reload to check progress.");
+      }
+    }, 2000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [task, id, busy]);
 
   if (!task) {
     return (
       <main className="workspace task"><section className="panel">
-        <a className="back-link" href="/">All tasks</a>
+        <a className="back-link" href="/">New task</a>
         {loading && <p role="status">Loading task...</p>}
         {error && <><p role="alert" className="error">{error}</p><button onClick={() => void load()}>Try again</button></>}
       </section></main>
@@ -71,13 +80,16 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   const conversation: ConversationEntry[] = task.blockers ?? [];
   const blocker = conversation.find(entry => !entry.resolved_at);
+  const meeting = blocker?.type === "event_time";
+  const finished = task.steps.filter((step: any) => ["done", "skipped"].includes(step.status)).length;
   const hasPendingApproval = task.steps.some((step: any) => step.status === "awaiting_approval");
 
   async function onAnswer() {
     if (!blocker) return;
     setSendingReply(true);
     try {
-      await answerBlocker(blocker.id, answer.trim());
+      const value = meeting ? new Date(answer).toISOString() : answer.trim();
+      await answerBlocker(blocker.id, value);
       setAnswer("");
     } finally {
       setSendingReply(false);
@@ -90,11 +102,12 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
 
   return (
     <main className="workspace task"><section className="panel">
-      <a className="back-link" href="/">All tasks</a>
+      <a className="back-link" href="/">New task</a>
       <h1>{task.goal}</h1>
+      {task.status === "running" && !error && <p role="status">You can leave this page and return through Task history.</p>}
       <p className="task-meta"><span className="status" data-status={task.status}>{task.status.replaceAll("_", " ")}</span>
         {task.deadline && <span>Deadline {task.deadline}</span>}
-        {["planned", "running"].includes(task.status) && <span role="status">Live · refreshing</span>}
+        {!error && ["planned", "running"].includes(task.status) && <span role="status">Live · refreshing</span>}
         {busy && <span role="status">Working...</span>}
       </p>
       {error && <p role="alert" className="error">{error}</p>}
@@ -111,10 +124,12 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
           {blocker && (
             <section className="blocker-card" aria-label="Blocker question">
               <h3>One answer needed</h3>
-              <p className="blocker-question">{blocker.question}</p>
+              <p className="blocker-question">{meeting ? "Confirm the meeting time in your local timezone." : blocker.question}</p>
               <form onSubmit={event => { event.preventDefault(); void act(onAnswer); }}>
-                <textarea aria-label="Information needed to continue" value={answer} maxLength={4000} disabled={busy}
-                  placeholder="Type the missing detail..." onChange={event => setAnswer(event.target.value)} />
+                {meeting ? <label>Meeting time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                  <input type="datetime-local" required disabled={busy} value={answer} onChange={e => setAnswer(e.target.value)} />
+                </label> : <textarea aria-label="Information needed to continue" value={answer} maxLength={4000} disabled={busy}
+                  placeholder="Type the missing detail..." onChange={event => setAnswer(event.target.value)} />}
                 <button className="primary" disabled={busy || !answer.trim()}>{sendingReply ? "Resuming task..." : "Answer & resume"}</button>
               </form>
             </section>
@@ -124,14 +139,11 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
       {task.steps.filter((step: any) => step.tool === "compose_result").map((step: any) => (
         <section key={step.id} aria-label="Task result">
           <details><summary>Original request</summary><pre>{step.args.original_text}</pre></details>
-          {step.status === "done" && step.result?.items && <>
-            <h2>Result</h2>
-            {step.result.items.length === 1 ? <pre>{step.result.items[0]}</pre> :
-              <ol>{step.result.items.map((item: string) => <li key={item}>{item}</li>)}</ol>}
-          </>}
+          {step.status === "done" && step.result?.items && <TaskResult key={step.id} id={id} items={step.result.items} />}
         </section>
       ))}
-      <h2 className="plan-title">Execution plan <small>{task.steps.filter((step: any) => step.status === "done").length} of {task.steps.length} complete</small></h2>
+      <h2 className="plan-title">Execution plan <small>{finished} of {task.steps.length} complete</small></h2>
+      <progress aria-label="Plan progress" max={task.steps.length || 1} value={finished} />
       <ol className="execution-plan" aria-label="Step timeline">
         {task.steps.map((s: any) => (
           <li key={s.id} data-status={s.status}>
@@ -157,7 +169,7 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
               <details className="result-card" open>
                 <summary>Calendar event result</summary>
                 {s.args?.title && <p><strong>Title</strong> {s.args.title}</p>}
-                {s.args?.start && <p><strong>Start</strong> {s.args.start}</p>}
+                {s.args?.start && <p><strong>Start</strong> {s.args.start.endsWith("Z") ? new Date(s.args.start).toLocaleString() : s.args.start}</p>}
                 {s.args?.end && <p><strong>End</strong> {s.args.end}</p>}
                 {s.args?.description && <p><strong>Description</strong> {s.args.description}</p>}
                 {s.result?.event_id && <p className="receipt">Event id <code>{s.result.event_id}</code> · {s.result.status}</p>}
@@ -193,7 +205,8 @@ export default function TaskView({ params }: { params: Promise<{ id: string }> }
           </li>
         ))}
       </ol>
-      {["planned", "blocked"].includes(task.status) && !blocker && (
+      {task.status === "blocked" && !blocker && <p className="notice">This task stopped. Review the step above before starting another task to avoid repeating an action.</p>}
+      {task.status === "planned" && !blocker && (
         <button disabled={busy} onClick={() => act(onResume)} style={{ marginTop: 16 }}>Resume</button>
       )}
     </section></main>

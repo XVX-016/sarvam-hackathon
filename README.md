@@ -85,8 +85,12 @@ Choose an example below the empty composer, edit the request, then press the arr
 | --- | --- |
 | Give me exactly three steps to prepare for a team demo. No external actions. | Three items in the Result section, with no connected tools |
 | Draft a polite email requesting an assignment extension. Do not send it. | Draft text, with no Gmail operation |
-| Schedule a project meeting tomorrow at 3 PM. | Confirm a date and UTC offset such as `2027-01-12T15:00:00+05:30`, then inspect the simulated event receipt |
+| Schedule a project meeting tomorrow at 3 PM. | Confirm the date and time in your local timezone, then inspect the simulated event receipt |
 | Summarize the attached PDF. | Without a file, intake asks for the attachment |
+
+### Use your results
+
+The task page shows progress while the agent works. Search **Task history** by task name or status to return later. Check off individual steps in a generated checklist. Checkmarks stay in this browser on this device. **Copy result** and **Download text** include the current checkmarks. The execution plan tracks agent work separately.
 
 ## How a task moves through the system
 
