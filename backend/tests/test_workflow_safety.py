@@ -1,4 +1,5 @@
-import unittest
+import os, tempfile, unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -9,11 +10,15 @@ from sqlalchemy.pool import StaticPool
 from app.agent.extract import extract as extract_task
 from app.db import store
 from app.db.models import Base
+from app import workflow
 from app.main import app
 
 
 class WorkflowSafetyTests(unittest.TestCase):
     def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.data_path = Path(self._temp.name)
+        (self.data_path / "uploads").mkdir()
         self.engine = create_engine("sqlite://", poolclass=StaticPool,
                                     connect_args={"check_same_thread": False})
         Base.metadata.create_all(self.engine)
@@ -21,13 +26,27 @@ class WorkflowSafetyTests(unittest.TestCase):
         sessions.start()
         self.addCleanup(sessions.stop)
         self.addCleanup(self.engine.dispose)
+        self.addCleanup(self._temp.cleanup)
+        for patcher in (patch.object(workflow, "DATA", self.data_path),
+                        patch("app.api.tasks.UPLOAD_DIR", self.data_path / "uploads")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         extraction = patch("app.agent.extract.extract", return_value={"goal": "Test"})
         extraction.start()
         self.addCleanup(extraction.stop)
-        local_auth = patch.dict("os.environ", {"UNSTUCK_LOCAL_AUTH": "true"})
-        local_auth.start()
-        self.addCleanup(local_auth.stop)
+        env = patch.dict(os.environ, {
+            "UNSTUCK_DATA_DIR": str(self.data_path),
+            "DATABASE_URL": "sqlite:///" + (self.data_path / "test.db").as_posix(),
+            "DEMO_MODE": "true",
+            "SARVAM_API_KEY": "",
+            "UNSTUCK_LOCAL_AUTH": "true",
+        })
+        env.start()
+        self.addCleanup(env.stop)
         self.client = TestClient(app, headers={"X-User-Id": "test-user-a"})
+
+    def tearDown(self):
+        pass
 
     def test_approval_executes_one_time(self):
         task_id = store.create_task("Calendar review", "test-user-a", deadline="2027-01-02")

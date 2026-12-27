@@ -28,7 +28,11 @@ B_HEADERS = {"X-User-Id": USER_B}
 
 class OwnershipTests(unittest.TestCase):
     def setUp(self):
-        self.local_auth = patch.dict(os.environ, {"UNSTUCK_LOCAL_AUTH": "true"})
+        self.local_auth = patch.dict(os.environ, {
+            "UNSTUCK_LOCAL_AUTH": "true",
+            "DEMO_MODE": "true",
+            "SARVAM_API_KEY": "",
+        })
         self.local_auth.start()
         self.addCleanup(self.local_auth.stop)
 

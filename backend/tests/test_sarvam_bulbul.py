@@ -1,4 +1,7 @@
 import os, base64
+if os.getenv("UNSTUCK_LIVE_TESTS") != "true":
+    import pytest
+    pytest.skip("live Sarvam tests disabled by default", allow_module_level=True)
 from pathlib import Path
 from dotenv import load_dotenv
 from sarvamai import SarvamAI

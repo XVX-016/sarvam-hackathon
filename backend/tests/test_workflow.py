@@ -1,11 +1,47 @@
-import os,tempfile,unittest
+import os, tempfile, unittest
 from pathlib import Path
-temp=tempfile.TemporaryDirectory()
-os.environ["UNSTUCK_DATA_DIR"]=temp.name
-os.environ["UNSTUCK_LOCAL_AUTH"]="true"
-from app.main import app as APP
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import store
+from app.db.models import Base
+from app import workflow
+from app.main import app as APP
 class Tests(unittest.TestCase):
+    def setUp(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.temp_path = Path(self._temp.name)
+        (self.temp_path / "uploads").mkdir()
+        self.engine = create_engine("sqlite://", poolclass=StaticPool,
+                                    connect_args={"check_same_thread": False})
+        Base.metadata.create_all(self.engine)
+        with self.engine.begin() as conn:
+            store.migrate(conn)
+        self._sessions = patch.object(store, "SessionLocal", sessionmaker(bind=self.engine))
+        self._sessions.start()
+        self.addCleanup(self._sessions.stop)
+        self.addCleanup(self.engine.dispose)
+        self.addCleanup(self._temp.cleanup)
+        for patcher in (patch.object(workflow, "DATA", self.temp_path),
+                        patch("app.api.tasks.UPLOAD_DIR", self.temp_path / "uploads")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self._env = patch.dict(os.environ, {
+            "UNSTUCK_DATA_DIR": str(self.temp_path),
+            "DATABASE_URL": "sqlite:///" + (self.temp_path / "test.db").as_posix(),
+            "DEMO_MODE": "true",
+            "SARVAM_API_KEY": "",
+            "UNSTUCK_LOCAL_AUTH": "true",
+        })
+        self._env.start()
+        self.addCleanup(self._env.stop)
+        store.DATABASE_URL = os.environ["DATABASE_URL"]
+        store.engine = self.engine
+
     def test_local_demo_export_and_receipt(self):
         c=TestClient(APP, headers={"X-User-Id": "test-user-a"})
         r=c.post("/api/tasks",json={"text":"Prepare internship application","mode":"demo"}); self.assertEqual(r.status_code,200)
@@ -46,7 +82,7 @@ class Tests(unittest.TestCase):
         self.assertEqual([entry["event"] for entry in done["history"]],
                          ["resumed", "approved_export_verified"])
         self.assertTrue(reopened.get(path).json()["export_available"])
-        (Path(temp.name) / (task["id"] + ".txt")).write_bytes(b"changed")
+        (workflow.DATA / (task["id"] + ".txt")).write_bytes(b"changed")
         self.assertFalse(reopened.get(path).json()["export_available"])
         self.assertEqual(reopened.post(path + "/speak").status_code, 409)
         self.assertEqual(reopened.get(path + "/artifact").status_code, 409)
