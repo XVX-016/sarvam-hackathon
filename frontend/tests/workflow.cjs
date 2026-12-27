@@ -13,7 +13,14 @@ async function main() {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(process.env.UNSTUCK_TEST_URL || "http://127.0.0.1:3000/");
-      await page.getByLabel("Task description").fill("Give me exactly three steps to prepare for a team demo. No external actions.");
+      const examples = page.getByRole("group", { name: "Try an example" });
+      for (const [label, expected] of [["Assignment plan", "student assignment"], ["Extension email", "Do not send"], ["Project meeting", "3 PM"]]) {
+        await examples.getByRole("button", { name: label }).click();
+        const composer = page.getByLabel("Task description");
+        assert.ok((await composer.inputValue()).includes(expected));
+        await composer.fill("");
+      }
+      await examples.getByRole("button", { name: "Demo checklist" }).click();
       await page.getByRole("button", { name: "Start task" }).click();
       const result = page.getByRole("region", { name: "Task result" });
       await result.locator("li").first().waitFor();

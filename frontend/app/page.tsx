@@ -155,7 +155,16 @@ export default function Home() {
         </div>
         {(loading || requestingMic) && <p role="status" aria-live="polite">{requestingMic ? "Waiting for microphone..." : recorded || voice ? "Transcribing and preparing your task..." : "Preparing your task..."}</p>}
       </form>
-      {!text && !brief && !recorded && !voice && !attachment && <button className="example" type="button" disabled={loading} onClick={loadExample}>Load internship example</button>}
+      {!text && !brief && !recorded && !voice && !attachment && !recording && !requestingMic && (
+        <div className="examples" role="group" aria-label="Try an example">
+          <button type="button" onClick={loadExample} aria-label="Load internship example">Internship application</button>
+          <button type="button" onClick={() => setText("Give me exactly three steps to prepare for a team demo. No external actions.")}>Demo checklist</button>
+          <button type="button" onClick={() => setText("Plan my student assignment. Break the work into three steps. No external actions.")}>Assignment plan</button>
+          <button type="button" onClick={() => setText("Draft a polite email requesting an assignment extension. Do not send it.")}>Extension email</button>
+          <button type="button" onClick={() => setText("Schedule a project meeting tomorrow at 3 PM.")}>Project meeting</button>
+        </div>
+      )}
+      <small className="privacy-note">Task history is shared. Use fictional details only.</small>
       </section>
     </main>
   );

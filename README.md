@@ -49,7 +49,7 @@ The main demo is the live app at **[unstuck-beta.vercel.app](https://unstuck-bet
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
-1. Choose **Load internship example**. Review the fictional Northstar Labs brief and its deadline seven days from today. You can remove the brief to attach your own.
+1. Choose **Internship application**. Review the fictional Northstar Labs brief and its deadline seven days from today. You can remove the brief to attach your own.
 2. Press **Enter** or click the arrow to start. Use **Shift+Enter** for a new line.
 3. When Unstuck asks which project to include, enter “I built a Python API that helped my lab clean survey data.” Select **Answer & resume**.
 4. Open the execution plan. Check the separate mock calendar and draft receipts, then select **Download email draft**. Check that your project is mentioned.
@@ -79,7 +79,7 @@ If recording works but submission fails, check [the backend key status](http://1
 
 ## Other tasks to try
 
-Start each example in a new chat. Use demo mode without a key for repeatable results.
+Choose an example below the empty composer, edit the request, then press the arrow to start. Use demo mode without a key for repeatable results.
 
 | Request | Expected result |
 | --- | --- |
