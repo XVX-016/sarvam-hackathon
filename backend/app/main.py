@@ -1,13 +1,13 @@
 import os
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from app.auth import start_session
 from app.db.store import init_db
 from app.api.tasks import router as tasks_router
 from app.api.approvals import router as approvals_router
 from app import workflow
 
 app = FastAPI(title="Unstuck", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.post("/session")(start_session)
 
 
 @app.on_event("startup")

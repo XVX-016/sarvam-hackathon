@@ -42,8 +42,8 @@ a { color: inherit; } audio { display: block; width: 100%; margin-top: 12px; }
 <script>
 const $=id=>document.getElementById(id); let active=null, busy=false;
 // Temporary local stub sign-in. Replaced by real sign-in in Phase 1.
-const LOCAL_AUTH={"X-User-Id":"test-user-a"};
-async function request(url,opt={}){opt.headers={...LOCAL_AUTH,...(opt.headers||{})};const r=await fetch(url,opt);if(!r.ok){const e=await r.json().catch(()=>({detail:r.statusText}));throw Error(typeof e.detail==="string"?e.detail:JSON.stringify(e.detail))}return r.json()}
+const session=fetch("/session",{method:"POST"});
+async function request(url,opt={}){if(!(await session).ok)throw Error("Could not open a demo session.");const r=await fetch(url,opt);if(!r.ok){const e=await r.json().catch(()=>({detail:r.statusText}));throw Error(typeof e.detail==="string"?e.detail:JSON.stringify(e.detail))}return r.json()}
 function json(body){return {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}}
 function notice(text,error=false){$("status").textContent=text;$("status").className=error?"error":""}
 function el(tag,text,parent){const node=document.createElement(tag);node.textContent=text;if(tag==="button")node.disabled=busy;parent.append(node);return node}
@@ -73,7 +73,7 @@ if(task.history?.length){
 }
 if(task.status==="blocked"){el("p","Missing: "+task.plan.missing.join("; "),p);const input=el("textarea","",p);input.setAttribute("aria-label","Missing information");input.maxLength=16000;const b=el("button","Resume task",p);b.onclick=()=>run(b,async()=>{show(await request("/api/tasks/"+task.id+"/resume",json({text:input.value})));await reload()});return;}
 if(task.status==="done" && task.export_available===false){el("p","The approved export is missing or has changed. The receipt could not be verified.",p);return;}
-if(task.status==="done"){el("p","Verified local draft export — nothing was sent externally.",p);const a=el("a",task.receipt.type==="local_email_draft"?"Download email draft (.eml)":"Download draft",p);a.href="/api/tasks/"+task.id+"/artifact?user="+LOCAL_AUTH["X-User-Id"];el("p","SHA-256: "+task.receipt.sha256,p).className="receipt";if(task.mode==="live"){const b=el("button","Listen to summary",p);b.onclick=()=>run(b,async()=>{const r=await request("/api/tasks/"+task.id+"/speak",{method:"POST"});const audio=el("audio","",p);audio.controls=true;audio.src="data:audio/wav;base64,"+r.audio;});}return;}
+if(task.status==="done"){el("p","Verified local draft export — nothing was sent externally.",p);const a=el("a",task.receipt.type==="local_email_draft"?"Download email draft (.eml)":"Download draft",p);a.href="/api/tasks/"+task.id+"/artifact";el("p","SHA-256: "+task.receipt.sha256,p).className="receipt";if(task.mode==="live"){const b=el("button","Listen to summary",p);b.onclick=()=>run(b,async()=>{const r=await request("/api/tasks/"+task.id+"/speak",{method:"POST"});const audio=el("audio","",p);audio.controls=true;audio.src="data:audio/wav;base64,"+r.audio;});}return;}
 el("h2","Review draft",p);const draft=el("textarea","",p);draft.setAttribute("aria-label","Draft to approve");draft.maxLength=30000;draft.value=task.plan.draft;
 const emailLabel=el("label","Email subject (optional, exports an .eml file)",p);
 const subject=el("input","",emailLabel);

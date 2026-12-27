@@ -15,7 +15,15 @@ The target is 200 approved leaderboard points. The points below are targets from
 | Seven build posts across at least two days | 28 | Seven distinct, public, accepted posts |
 | **Target without judge points** | **203** | All rows approved |
 
-The first-day push was attempted and GitHub denied write access to the current login. A GitHub credential with repository write access is required before the remote can count a public commit. Verify the leaderboard after each accepted update.
+## Usability checkpoint
+
+- **Project:** Unstuck turns a stalled task into a checklist, draft or meeting plan, asking for missing details before continuing.
+- **Who tried it:** Record the actual tester relationship without a name. Automated browser checks do not count as a person.
+- **Help needed:** Select Yes, With a little help, or Not yet based on the observed attempt.
+- **Observed issue:** The supplied browser audit found that a simple three-step checklist triggered an unrelated internship workflow. Use this only if it matches the actual tester's experience.
+- **Fix:** Checklist requests now have a separate result path. The regression test checks for three items and no Gmail or Calendar steps.
+- **Recording:** Obtain consent before recording, use fictional inputs, and verify the viewing link while signed out.
+
 
 ## Demo recording
 

@@ -6,7 +6,7 @@ A reminder can tell you when to apply. Unstuck reads the job description, asks f
 
 Built by **byte_me** for the Sarvam AI Year-End Hackathon 2026 · Stop Procrastinating track.
 
-**Live demo (main):** [unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/) · **Warning: task history is shared by all visitors. Use fictional details only.** · **Backend health:** [unstuck-ai-668w.onrender.com/health](https://unstuck-ai-668w.onrender.com/health)
+**Live demo (main):** [unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/) · **Use fictional details only.** · **Backend health:** [unstuck-ai-668w.onrender.com/health](https://unstuck-ai-668w.onrender.com/health)
 
 [Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Sarvam integrations](#sarvam-integrations) · [Tests](#tests-and-delivery) · [Engineering handover](HANDOVER.md)
 
@@ -45,7 +45,7 @@ Open **[the chat workspace](http://127.0.0.1:3000)**. Check [backend health](htt
 
 ## Try the demo
 
-The main demo is the live app at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/)**. **Task history is shared by all visitors, so use fictional details only.** The frontend runs on Vercel. The backend runs on Render with `DEMO_MODE=true`, so Gmail and Calendar are mocked and no real account is touched.
+The main demo is the live app at **[unstuck-beta.vercel.app](https://unstuck-beta.vercel.app/)**. **History belongs to the current browser session. Use fictional details only.** The frontend runs on Vercel. The backend runs on Render with `DEMO_MODE=true`, so Gmail and Calendar are mocked and no real account is touched.
 
 <img align="right" width="215" src="docs/reply.png" alt="Mobile task conversation asking which project to include">
 
@@ -118,9 +118,11 @@ The [planner](backend/app/agent/planner.py) builds an application-specific plan.
 
 The original planner always built the application graph. The [intake route](backend/app/api/tasks.py) now separates user instructions from attached evidence for routing. The [planner](backend/app/agent/planner.py) selects a bounded tool set. The new [text composer](backend/app/agent/deliverable.py) uses structured Sarvam output in live mode and limited examples offline. The executor checks nonempty, distinct items and supported explicit counts. These checks cannot establish factual accuracy. The [reply endpoint](backend/app/api/approvals.py) commits the answer and step transition together and rejects duplicate replies.
 
-Routing remains rule-based and can misunderstand unfamiliar phrasing or languages. Unsupported offline requests may stop without a result. Multiple file intake, cancellation, general semantic verification and per-user access controls remain open. The separate review screen still uses its own application workflow.
+Routing remains rule-based and can misunderstand unfamiliar phrasing or languages. Unsupported offline requests may stop without a result. Multiple file intake, cancellation, general semantic verification and account-based sign-in remain open. The separate review screen still uses its own application workflow.
 
 ## Configuration and limits
+
+See [contribution and release procedures](CONTRIBUTING.md) and [security reporting](SECURITY.md). Both web clients open a demo session with `POST /session` before accessing protected routes. Keep the returned cookie in the same browser. Never enable `UNSTUCK_LOCAL_AUTH` on a hosted instance.
 
 | Setting | Purpose |
 | --- | --- |
@@ -128,7 +130,7 @@ Routing remains rule-based and can misunderstand unfamiliar phrasing or language
 | `SARVAM_API_KEY` | Backend only. Required for live models, voice, PDF and image intake. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Required for real Google actions with `DEMO_MODE=false`. OAuth scopes are `gmail.compose` and `calendar.events`. |
 | `DATABASE_URL` | Defaults to `sqlite:///./unstuck.db` relative to the backend process working directory. |
-| `NEXT_PUBLIC_API_URL` | Browser API base. Defaults to `http://127.0.0.1:8000`. Set before starting or building Next.js. |
+| `NEXT_PUBLIC_API_URL` | Keep the same-origin default `/api/backend` so downloads and requests share the session cookie. |
 | `UNSTUCK_API_ORIGIN` | Next.js proxy target when the browser base is `/api/backend`. Defaults to the local backend on port 8000. |
 
 Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.env.example) for backend settings. No endpoint returns credential values. `/api/health` returns only a boolean `live_key_configured` flag.
@@ -157,7 +159,7 @@ These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`
 
 **Experimental:** the security audit and GitHub tools are incomplete and are not part of the main demo.
 
-**Limitations:** this is a single-instance prototype. Task history and saved facts are shared, and there is no login or per-user isolation. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Real Google mode can create drafts and calendar events after approval, but email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
+**Limitations:** this is a single-instance prototype. The demo uses anonymous sessions. There is no account recovery. Clearing the cookie or switching browser profiles starts a separate workspace. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Anonymous sessions are disabled outside demo mode. Email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
 
 ## Tests and delivery
 
@@ -165,12 +167,12 @@ Run the backend regression suite from the activated environment.
 
 ~~~sh
 cd backend
-python -m unittest tests.test_workflow tests.test_workflow_safety -v
+python -m unittest tests.test_workflow tests.test_workflow_safety tests.test_ownership -v
 ~~~
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow and safety suite | 29 tests passed |
+| Backend workflow, safety and ownership suites | 37 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |

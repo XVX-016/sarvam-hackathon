@@ -161,7 +161,6 @@ export default function Home() {
           <button type="button" onClick={() => setText("Schedule a project meeting tomorrow at 3 PM.")}>Project meeting</button>
         </div>
       )}
-      <small className="privacy-note">Task history is shared. Use fictional details only.</small>
       </section>
     </main>
   );

@@ -72,3 +72,10 @@
 
 - Added approval-gated MIME email draft export through the existing task review. Rejected header control characters and verified the downloaded message against its receipt.
 - Eight backend tests passed. Chromium at 1280 px and 390 px passed the existing plain-text workflow after the change.
+
+## 2026-12-27 - Browser sessions and release checks
+
+- Reproduced the ownership merge failure in Actions logs. The frontend sent a local test identity and task creation returned 401.
+- Added demo browser sessions on both interfaces, removed local identity parameters from download links and included ownership checks in CI.
+- Local verification passed 37 backend tests, a production build, Chromium at 390 and 1280 pixels and five review/export runs.
+- Added contributor, release, private reporting and usability checkpoint guidance. Human tester details and consented recording remain unconfirmed.

@@ -34,3 +34,13 @@ AGENTS.md
 Thumbs.db
 
 .venv/
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+credentials.json
+token.json
+.vercel/

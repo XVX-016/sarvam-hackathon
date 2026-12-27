@@ -79,6 +79,24 @@ class OwnershipTests(unittest.TestCase):
                 self.assertEqual(TestClient(app, headers=headers).get("/tasks").status_code, 401)
                 self.assertEqual(TestClient(app, headers=headers).get("/api/tasks").status_code, 401)
 
+    def test_demo_browser_sessions_are_separate(self):
+        with patch.dict(os.environ, {"UNSTUCK_LOCAL_AUTH": "false"}):
+            first, second = (TestClient(app, base_url="https://testserver") for _ in range(2))
+            for client in (first, second):
+                response = client.post("/session")
+                self.assertIn("HttpOnly", response.headers["set-cookie"])
+                self.assertEqual(response.headers["cache-control"], "no-store")
+            created = first.post("/tasks", data={"text": "Plan my student assignment."}).json()
+            path = "/tasks/" + created["task_id"]
+            first.post("/session")
+            self.assertEqual(first.get(path).status_code, 200)
+            self.assertEqual(second.get(path, headers=A_HEADERS).status_code, 404)
+            self.assertEqual(second.post(path + "/run").status_code, 404)
+            self.assertEqual(second.get("/tasks").json(), [])
+            with patch.dict(os.environ, {"DEMO_MODE": "false"}):
+                self.assertEqual(first.post("/session").status_code, 401)
+                self.assertEqual(first.get(path).status_code, 401)
+
     def test_other_user_cannot_read_or_change_task(self):
         task_id, blocker_id = self._blocked_task(self.a)
         path = f"/tasks/{task_id}"
