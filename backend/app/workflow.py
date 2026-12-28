@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .auth import current_user
 from .sarvam import adapters as sarvam
+from .sarvam.retry import retry_once
 from .tools.export import export_bytes
 
 BASE=Path(__file__).resolve().parent
@@ -93,9 +94,11 @@ def validate_plan(payload):
 def service_error(operation: str, error: Exception) -> HTTPException:
     status = getattr(error, "status_code", None)
     if status == 429:
-        return HTTPException(429, "Sarvam rate limit reached. Try again later.")
+        return HTTPException(429, "Sarvam rate limit reached. Please try again later.")
     if status == 503:
-        return HTTPException(503, "Sarvam is temporarily unavailable. Try again later.")
+        return HTTPException(503, "Sarvam is temporarily unavailable. Please try again later.")
+    if status in (500, 502, 504):
+        return HTTPException(502, f"{operation} failed. Please try again.")
     return HTTPException(502, f"{operation} failed ({type(error).__name__}).")
 
 
@@ -145,8 +148,8 @@ def create(task:TaskInput, user: str = Depends(current_user)):
         raise HTTPException(503, "Live mode requires SARVAM_API_KEY.")
     try:
         if task.mode=="live":
-            b=sarvam.blocker(task.text)
-            p=validate_plan(sarvam.plan(task.text,b,task.language))
+            b=retry_once(lambda: sarvam.blocker(task.text))
+            p=validate_plan(retry_once(lambda: sarvam.plan(task.text,b,task.language)))
         else:
             b={"label":"unclear","probability":None}
             p={"title":"Example task preparation","steps":["Capture the task","Identify missing details","Review a first draft","Export approved draft"],"draft":"Example first draft — not AI generated.\n\nTask: "+task.text+"\n\nPlease review and replace this text with the actual deliverable.","missing":[]}
@@ -216,7 +219,7 @@ def resume(task_id:str, details:TaskInput, user: str = Depends(current_user)):
                 ),
             }
         else:
-            p = validate_plan(sarvam.plan(combined, task["blocker"], task["language"]))
+            p = validate_plan(retry_once(lambda: sarvam.plan(combined, task["blocker"], task["language"])))
         previous = task.get("updated_at")
         now = datetime.now(timezone.utc).isoformat()
         task.update(input=combined, plan=p, updated_at=now,
@@ -309,7 +312,7 @@ async def doc(file: UploadFile = File(...), user: str = Depends(current_user)):
     if not data.startswith(signature):
         raise HTTPException(415, "File content does not match the document format")
     try:
-        text = await run_in_threadpool(sarvam.document, filename, data, file.content_type)
+        text = await run_in_threadpool(lambda: retry_once(lambda: sarvam.document(filename, data, file.content_type)))
         return {"text": text}
     except Exception as e:
         raise service_error("Document ingestion", e) from e
@@ -328,7 +331,7 @@ async def voice(file: UploadFile = File(...), user: str = Depends(current_user))
     else:
         raise HTTPException(415, "WAV, FLAC or Ogg Opus required")
     try:
-        return {"text": await run_in_threadpool(sarvam.transcribe, filename, data)}
+        return {"text": await run_in_threadpool(lambda: retry_once(lambda: sarvam.transcribe(filename, data)))}
     except Exception as e:
         raise service_error("Voice ingestion", e) from e
 
@@ -346,7 +349,7 @@ async def recording(task_id: str, file: UploadFile = File(...), user: str = Depe
     else:
         raise HTTPException(415, "WAV, FLAC or Ogg Opus required")
     try:
-        transcript = await run_in_threadpool(sarvam.transcribe, filename, data)
+        transcript = await run_in_threadpool(lambda: retry_once(lambda: sarvam.transcribe(filename, data)))
     except Exception as e:
         raise service_error("Meeting recording", e) from e
     now = datetime.now(timezone.utc).isoformat()
@@ -433,7 +436,7 @@ def translate_summary(task_id: str, request: TranslationRequest, user: str = Dep
             raise HTTPException(503, "Translation requires SARVAM_API_KEY.")
         return {"language": target, "translated_text": source_text, "source": "english"}
     try:
-        translated = sarvam.translate(source_text, target)
+        translated = retry_once(lambda: sarvam.translate(source_text, target))
     except Exception as e:
         raise service_error("Translation", e) from e
     return {"language": target, "translated_text": translated, "source": "sarvam"}

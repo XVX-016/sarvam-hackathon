@@ -10,6 +10,7 @@ from app.auth import current_user
 from app.db import store
 from app.agent import ingest, extract, planner
 from app.agent.policy import offline_demo, risk_for
+from app.sarvam.retry import retry_once
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -50,10 +51,10 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
     try:
         if file is not None:
             source_file = save_upload(file, DOCUMENT_TYPES, user)
-            evidence["parse_document"] = ingest.ingest_file(source_file)
+            evidence["parse_document"] = retry_once(lambda: ingest.ingest_file(source_file))
         if audio is not None:
             audio_path = save_upload(audio, AUDIO_TYPES, user)
-            evidence["transcribe_audio"] = {"transcript": ingest.ingest_file(audio_path)["text"]}
+            evidence["transcribe_audio"] = {"transcript": retry_once(lambda: ingest.ingest_file(audio_path))["text"]}
         combined = "\n\n".join(part for part in [
             text, evidence.get("parse_document", {}).get("text"),
             evidence.get("transcribe_audio", {}).get("transcript"),
@@ -66,14 +67,24 @@ def create_task(text: str = Form(None), file: UploadFile = File(None), audio: Up
         if not file and re.search(r"\b(attached|uploaded)\s+(pdf|document|file|image)\b", request, re.I):
             raise HTTPException(422, "Attach the referenced file before starting this task.")
         if planner.application_requested(request):
-            extracted = extract.extract(combined, user_id=user)
+            extracted = retry_once(lambda: extract.extract(combined, user_id=user))
         else:
             extracted = {"goal": request[:120] or "Review uploaded material"}
     except HTTPException:
         raise
     except Exception as error:
-        logger.warning("Intake failed: %s (provider status %s)", type(error).__name__, getattr(error, "status_code", None))
-        raise HTTPException(502, "Could not read or understand the input. Check the attachment and Sarvam configuration.") from error
+        logger.warning(
+            "Intake failed: %s (provider status %s): %s",
+            type(error).__name__,
+            getattr(error, "status_code", None),
+            str(error)[:300],
+            exc_info=True,
+        )
+        raise HTTPException(
+            502,
+            "Could not read or understand the input. Please try again. "
+            "If it still fails, check the attachment and Sarvam configuration.",
+        ) from error
 
     goal = extracted.get("goal") or combined[:80]
     deadline = extracted.get("deadline")

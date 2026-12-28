@@ -160,6 +160,52 @@ class Tests(unittest.TestCase):
             self.assertEqual(invalid.status_code, 415)
             document.assert_not_called()
 
+    def test_retry_once_retries_temporary_failures_only(self):
+        from app.sarvam.retry import retry_once
+
+        calls = {"count": 0}
+
+        def flaky():
+            calls["count"] += 1
+            if calls["count"] == 1:
+                error = RuntimeError("temporary")
+                error.status_code = 503
+                raise error
+            return "ok"
+
+        self.assertEqual(retry_once(flaky), "ok")
+        self.assertEqual(calls["count"], 2)
+
+        calls["count"] = 0
+
+        def permanent():
+            calls["count"] += 1
+            error = RuntimeError("bad")
+            error.status_code = 400
+            raise error
+
+        with self.assertRaises(RuntimeError):
+            retry_once(permanent)
+        self.assertEqual(calls["count"], 1)
+
+    def test_live_intake_retries_temporary_failure_and_reports_retry(self):
+        from unittest.mock import patch
+
+        client = TestClient(APP, headers={"X-User-Id": "test-user-a"})
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
+                patch("app.agent.ingest.ingest_file") as ingest, \
+                patch("app.agent.extract.extract", return_value={"goal": "Test"}):
+            error = RuntimeError("provider detail must stay private")
+            error.status_code = 503
+            ingest.side_effect = error
+            result = client.post("/tasks", data={"text": "Apply for internship"}, files={
+                "file": ("brief.pdf", b"%PDF-1.4", "application/pdf")
+            })
+            self.assertEqual(result.status_code, 502)
+            self.assertIn("Please try again", result.text)
+            self.assertNotIn("provider detail", result.text)
+            self.assertEqual(ingest.call_count, 2)
+
     def test_live_unavailability_is_actionable_and_preserves_state(self):
         from unittest.mock import patch
 
