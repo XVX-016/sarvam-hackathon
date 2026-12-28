@@ -1,0 +1,19 @@
+name: Live language check
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: unstuck-live-languages
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check five synthetic tasks on the public demo
+        run: python3 backend/tests/live_languages.py

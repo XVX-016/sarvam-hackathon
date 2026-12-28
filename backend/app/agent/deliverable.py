@@ -14,6 +14,8 @@ class Deliverable(BaseModel):
 
 
 def requested_count(request):
+    if re.search(r"तीन कदम|மூன்று படி|మూడు దశ|ಮೂರು ಹಂತ|മൂന്ന് ഘട്ട", request):
+        return 3
     match = re.search(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:checklist )?(?:steps?|items?|points?|bullets?)\b", request.lower())
     if match:
         value = match[1]

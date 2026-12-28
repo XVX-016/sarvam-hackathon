@@ -172,6 +172,20 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertTrue(done["steps"][-1]["result"]["verified"])
             self.assertEqual(self.client.post(path, data=reply).status_code, 409)
 
+    def test_multilingual_checklist_constraints(self):
+        from app.agent.deliverable import compose, requested_count
+        from app.agent.planner import plan
+        from tests.live_languages import CASES
+
+        with patch("app.agent.deliverable.offline_demo", return_value=False), patch("app.agent.deliverable.chat") as chat:
+            chat.return_value.content = '{"items":["One","Two"]}'
+            for language, request, _ in CASES:
+                with self.subTest(language=language):
+                    self.assertEqual(requested_count(request), 3)
+                    self.assertEqual([s["tool"] for s in plan(request, {}, {})], ["compose_result"])
+                    with self.assertRaisesRegex(ValueError, "item count"):
+                        compose(request, [])
+
     def test_missing_pdf_and_wrong_count_do_not_succeed(self):
         missing = self.client.post("/tasks", data={"text": "Summarize the attached PDF."})
         self.assertEqual(missing.status_code, 422)

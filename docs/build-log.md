@@ -79,3 +79,9 @@
 - Added demo browser sessions on both interfaces, removed local identity parameters from download links and included ownership checks in CI.
 - Local verification passed 37 backend tests, a production build, Chromium at 390 and 1280 pixels and five review/export runs.
 - Added contributor, release, private reporting and usability checkpoint guidance. Human tester details and consented recording remain unconfirmed.
+
+## 2026-12-28 - Submission evidence
+
+- Rechecked the deployed task API with five synthetic native-script checklist prompts. All five persisted three distinct items containing the requested script and reported Sarvam as the source.
+- Added count validation for the tested phrases, negative regression checks and an opt-in Actions workflow. All 38 backend tests passed locally. No personal inputs, cookies or task identifiers were saved as evidence.
+- Updated the submission checklist with IST commit evidence and open verification items. No points or external submissions are assumed.

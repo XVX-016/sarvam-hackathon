@@ -161,6 +161,12 @@ These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`
 
 **Limitations:** this is a single-instance prototype. The demo uses anonymous sessions. There is no account recovery. Clearing the cookie or switching browser profiles starts a separate workspace. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Anonymous sessions are disabled outside demo mode. Email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
 
+## Five-language demo
+
+Try **कल की टीम प्रस्तुति की तैयारी के लिए तीन कदम हिंदी में लिखें।** in the chat. The [test inputs](backend/tests/live_languages.py) include Tamil, Telugu, Kannada and Malayalam as well. All five written requests passed against the public site on December 28. Each saved result had three distinct items containing the expected script. This check does not assess fluency.
+
+To repeat the check, run `python backend/tests/live_languages.py` from the repository root or manually dispatch **Live language check** in GitHub Actions. It uses the public deployment and can consume Sarvam credits. Regular CI tests the same prompts offline with a simulated invalid response. See [submission evidence](docs/submission-checklist.md).
+
 ## Tests and delivery
 
 Run the backend regression suite from the activated environment.
@@ -172,7 +178,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety tests.test_own
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow, safety and ownership suites | 37 tests passed |
+| Backend workflow, safety and ownership suites | 38 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |

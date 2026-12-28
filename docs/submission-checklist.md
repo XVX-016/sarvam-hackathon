@@ -15,6 +15,18 @@ The target is 200 approved leaderboard points. The points below are targets from
 | Seven build posts across at least two days | 28 | Seven distinct, public, accepted posts |
 | **Target without judge points** | **203** | All rows approved |
 
+## Evidence reviewed December 28
+
+- [Public repository](https://github.com/XVX-016/sarvam-hackathon) and [working demo](https://unstuck-beta.vercel.app/). The five products and their implementation files are linked in the [README](../README.md#sarvam-integrations).
+- The [live language test](../backend/tests/live_languages.py) created and reopened one three-item checklist per language. Hindi, Tamil, Telugu, Kannada and Malayalam each passed the script, count, distinctness and Sarvam source checks. This tests written results, not translation quality or microphone hardware. See the [earlier speech checks](build-log.md#live-multimodal-checks).
+- Public main commit examples by IST date are [Dec 26](https://github.com/XVX-016/sarvam-hackathon/commit/f0865d5), [Dec 27](https://github.com/XVX-016/sarvam-hackathon/commit/9d0cb27) and [Dec 28](https://github.com/XVX-016/sarvam-hackathon/commit/d9202e8). Earliest public commit found was Dec 26 at 00:02 IST. Confirm the scoring timezone with organizers before claiming a streak.
+- Check [organizer status](https://www.sarvam.ai/year-end-hackathon) before submitting. A GitHub Actions run does not submit an update. Only submit new evidence. Feedback counts once. Final submission follows Discord instructions.
+- Outstanding evidence includes a current public video URL, tester observations, approved social URLs and a feedback receipt. Do not count these until confirmed.
+
+## Progress update draft
+
+Unstuck now separates writing tasks from connected actions. We tested five Indian languages on the public demo by requesting three preparation steps in each language, reopening each task and checking the saved results. We also added browser-session isolation and verified that a second browser cannot open the first browser’s task.
+
 ## Usability checkpoint
 
 - **Project:** Unstuck turns a stalled task into a checklist, draft or meeting plan, asking for missing details before continuing.
