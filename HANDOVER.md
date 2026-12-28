@@ -29,9 +29,10 @@ Unstuck helps people move stalled administrative work forward. The current demo 
 - Golden path: `cd backend && DEMO_MODE=true python tests/test_golden_path.py` prints `GOLDEN PATH OK`. Calendar event is created while the task is blocked (`depends_on: []`).
 - Frontend: `cd frontend && npm ci && npm run build` passes. Proxy defaults to `http://127.0.0.1:8000` when `UNSTUCK_API_ORIGIN` is unset.
 - Playwright: `frontend/tests/workflow.cjs` (390 and 1280 px) and `frontend/tests/golden-path.cjs` (5 runs) pass locally and in CI.
-- Live demo: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Both report `demo_mode: true` on `/health`.
-- Public deployment check (26 Dec 2026): backend `/health`, Vercel proxy `/api/backend/health`, and `/api/health` report `demo_mode: true`. No endpoint returns credential values. `/api/health` returns only the boolean `live_key_configured: true`. Because Render keeps `SARVAM_API_KEY`, a caller can still choose `mode: "live"` and use live Sarvam calls.
-- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions). Raw recording removed; only the final mp4 is committed.
+- Live demo: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Backend `/health` and Vercel proxy `/api/backend/health` report `demo_mode: true`. Vercel `/api/health` returns HTTP 404.
+- Public deployment check (28 Dec 2026): backend `/health` and Vercel proxy `/api/backend/health` report `demo_mode: true`. No endpoint returns credential values. Backend `/api/health` returns only the boolean `live_key_configured: true`; Vercel `/api/health` returns HTTP 404. Because Render keeps `SARVAM_API_KEY`, a caller can still choose `mode: "live"` and use live Sarvam calls.
+- Browser sessions (verified on live, 28 Dec 2026): the browser calls `POST /session` on first use and gets a session cookie (`HttpOnly; Secure; SameSite=lax`). Each session sees only its own tasks and files. There is no login. A missing or malformed cookie gets HTTP 401. A forged 64-hex cookie gets its own empty workspace. Session B gets HTTP 404 for session A's task, file, artifact and recording IDs. There is no delete route; live test tasks stay until SQLite resets.
+- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions) is not in the current tree. Commit `0b5715b` deleted it; tag `hackathon-submission` (`d05a64b`) still contains it. README and docs do not link to it.
 
 ## Done
 

@@ -35,8 +35,8 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 
 ## Delivered
 - Real Gmail/Calendar golden path with `DEMO_MODE=false` is verified. A real Gmail draft (`r-7080265217855917038`) and a real Calendar event (`ipir5apam5qb3s2i8po4bu8894`) were created and read back successfully.
-- Public deployment: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Both report `demo_mode: true` on `/health`. The key is not returned by any endpoint; `/api/health` returns only the boolean `live_key_configured: true`.
-- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions).
+- Public deployment: frontend `https://unstuck-beta.vercel.app/`, backend `https://unstuck-ai-668w.onrender.com`. Backend `/health` and Vercel proxy `/api/backend/health` report `demo_mode: true`; Vercel `/api/health` returns HTTP 404. The key is not returned by any endpoint; backend `/api/health` returns only the boolean `live_key_configured: true`.
+- Demo video: `demo/unstuck-demo.mp4` (about 87 seconds, 1280x720, captions) is not in the current tree. Commit `0b5715b` deleted it; tag `hackathon-submission` (`d05a64b`) still contains it. README and docs do not link to it.
 - Live multilingual Sarvam workflows verified in Hindi, Tamil, Telugu, Kannada, and Malayalam.
 - Optional P1 backend features implemented: GitHub repo and issue tools, task debt ranking, meeting recording transcription, security audit, workflow compilation, and inbox-wide triage.
 
@@ -55,6 +55,13 @@ Goal: Unstuck is an agent that finds what blocks a task, does the safe work, ask
 - Submit the Sarvam feedback note from `docs/submission-checklist.md`.
 - Update the leaderboard and social posts tagging @SarvamAI and @SarvamForDevs.
 - Send the final Discord submission.
+
+## Session isolation (28 Dec 2026)
+
+- The browser calls `POST /session` on first use. The backend sets an `HttpOnly; Secure; SameSite=lax` session cookie, and routes store and check tasks, facts, files, blockers and workflows under that session.
+- API check on the live Vercel proxy: 57 passed, 0 failed. No session, or a forged `X-User-Id` or `?user=` value without a session, gets HTTP 401. Session B gets HTTP 404 for session A's task, file, artifact, recording and compile routes. Session A's data did not change. There is no delete route.
+- Browser check with two Chromium contexts: 17 passed, 0 failed. Session A and B cookies differ and both are `HttpOnly; Secure; SameSite=lax`. Session B sees `Task not found` on A's direct link and an empty history. Session A still opens its task.
+- There is still no login and no delete-account route. On live Render, test tasks stay until SQLite resets.
 
 ## Workflow hardening
 

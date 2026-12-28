@@ -25,6 +25,7 @@ backend/tests/bulbul_sample.wav
 
 # Local agent notes (not part of the public repo)
 AGENTS.md
+docs/post-hackathon-plan.md
 
 # Freebuff local metadata
 .freebuff/
