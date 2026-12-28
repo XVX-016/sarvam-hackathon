@@ -35,13 +35,33 @@ def compose(request, evidence):
             instruction += f" Return exactly {count} distinct single-line strings, one per step. No title, numbering or introduction."
         else:
             instruction += " Use one item per step or one item for prose."
-        response = chat(messages=[
-            {"role": "system", "content": instruction},
-            {"role": "user", "content": json.dumps({"request": request, "evidence": evidence}, ensure_ascii=False)},
-        ], response_format={"type": "json_schema", "json_schema": {
-            "name": "deliverable", "strict": True, "schema": schema
-        }}, max_tokens=1800)
-        items = Deliverable.model_validate_json(response.content).items
+        language = next(((name, base) for name, base in (
+            ("Hindi", 0x0900), ("Tamil", 0x0B80), ("Telugu", 0x0C00),
+            ("Kannada", 0x0C80), ("Malayalam", 0x0D00)
+        ) if sum(base <= ord(c) < base + 128 for c in request) > len(request) / 2), None)
+        if language:
+            instruction += f" Write each item in {language[0]} script. Answer the task directly without repeating the request."
+        content = request if not evidence else json.dumps({"request": request, "evidence": evidence}, ensure_ascii=False)
+        for attempt in range(2):
+            response = chat(messages=[
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": content},
+            ], response_format={"type": "json_schema", "json_schema": {
+                "name": "deliverable", "strict": True, "schema": schema
+            }}, max_tokens=1800)
+            try:
+                items = [item.strip() for item in Deliverable.model_validate_json(response.content).items]
+                if count and (len(set(items)) != count or len(items) != count or
+                              any(len(item.splitlines()) != 1 for item in items)):
+                    raise ValueError("Incorrect item count")
+                if language and any(not any(language[1] <= ord(c) < language[1] + 128 for c in item)
+                                    or "\ufffd" in item or item == request.strip() for item in items):
+                    raise ValueError("Unexpected script or repeated request")
+                break
+            except ValueError:
+                if attempt or not language:
+                    raise
+                instruction += " The previous output failed validation. Use a distinct actionable sentence in every item."
     elif "demo" in prompt and ("checklist" in prompt or "steps" in prompt):
         items = [
             "Agree on the audience takeaway and assign a speaker to each part.",

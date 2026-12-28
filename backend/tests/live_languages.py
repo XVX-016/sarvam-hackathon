@@ -1,4 +1,4 @@
-﻿"""Opt-in check of the deployed demo. Uses up to five live Sarvam requests."""
+"""Opt-in check of the deployed demo. Uses five synthetic tasks with at most one format correction each."""
 import http.cookiejar
 import json
 import sys

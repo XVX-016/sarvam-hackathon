@@ -189,6 +189,21 @@ class WorkflowSafetyTests(unittest.TestCase):
                     items = schema["properties"]["items"]
                     self.assertEqual((items["minItems"], items["maxItems"]), (3, 3))
 
+    def test_script_mismatch_gets_one_bounded_correction(self):
+        import json
+        from types import SimpleNamespace
+        from app.agent.deliverable import compose
+        from tests.live_languages import CASES
+
+        prompt = CASES[0][1]
+        good = ["विषय चुनें", "स्लाइड बनाएँ", "अभ्यास करें"]
+        with patch("app.agent.deliverable.offline_demo", return_value=False), patch("app.agent.deliverable.chat") as chat:
+            chat.side_effect = [SimpleNamespace(content=json.dumps({"items": items}))
+                                for items in ([prompt, "request", "evidence"], good)]
+            self.assertEqual(compose(prompt, [])["items"], good)
+            self.assertEqual(chat.call_count, 2)
+            self.assertEqual(chat.call_args.kwargs["messages"][1]["content"], prompt)
+
     def test_missing_pdf_and_wrong_count_do_not_succeed(self):
         missing = self.client.post("/tasks", data={"text": "Summarize the attached PDF."})
         self.assertEqual(missing.status_code, 422)

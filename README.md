@@ -163,7 +163,7 @@ These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`
 
 ## Five-language demo
 
-Try **कल की टीम प्रस्तुति की तैयारी के लिए तीन कदम हिंदी में लिखें।** in the chat. The [test inputs](backend/tests/live_languages.py) include Tamil, Telugu, Kannada and Malayalam as well. All five written requests passed against the public site on December 28. Each saved result had three distinct items containing the expected script. This check does not assess fluency.
+Try **कल की टीम प्रस्तुति की तैयारी के लिए तीन कदम हिंदी में लिखें।** in the chat. The [test inputs](backend/tests/live_languages.py) include Tamil, Telugu, Kannada and Malayalam as well. All five written requests passed an initial December 28 check. Repeat runs showed inconsistent counts and scripts, so the backend now validates the script and allows one format correction. Each saved result had three distinct items containing the expected script. This check does not assess fluency.
 
 To repeat the check, run `python backend/tests/live_languages.py` from the repository root or manually dispatch **Live language check** in GitHub Actions. It uses the public deployment and can consume Sarvam credits. Regular CI tests the same prompts offline with a simulated invalid response. See [submission evidence](docs/submission-checklist.md).
 
@@ -178,7 +178,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety tests.test_own
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow, safety and ownership suites | 38 tests passed |
+| Backend workflow, safety and ownership suites | 39 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |
