@@ -48,11 +48,14 @@ def compose(request, evidence):
             response = chat(messages=[
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": content},
-            ], response_format={"type": "json_schema", "json_schema": {
+            ], response_format=None if attempt else {"type": "json_schema", "json_schema": {
                 "name": "deliverable", "strict": True, "schema": schema
             }}, max_tokens=1800)
             try:
-                if count:
+                if attempt:
+                    lines = (response.content or "").strip().splitlines()
+                    output = Deliverable(items=[line for line in lines if line.strip()])
+                elif count:
                     fields = json.loads(response.content or "{}")
                     if not isinstance(fields, dict) or set(fields) != set(keys):
                         raise ValueError("Incorrect item count")
@@ -70,7 +73,7 @@ def compose(request, evidence):
             except ValueError:
                 if attempt or not language:
                     raise
-                instruction += " The previous output failed validation. Use a distinct actionable sentence in every item."
+                instruction += " Return plain text only, one actionable sentence per line. No JSON, labels or markdown."
     elif "demo" in prompt and ("checklist" in prompt or "steps" in prompt):
         items = [
             "Agree on the audience takeaway and assign a speaker to each part.",
