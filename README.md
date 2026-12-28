@@ -178,7 +178,7 @@ python -m unittest tests.test_workflow tests.test_workflow_safety tests.test_own
 
 | Local check | Result |
 | --- | --- |
-| Backend workflow, safety and ownership suites | 39 tests passed |
+| Backend workflow, safety and ownership suites | 40 tests passed |
 | Next.js production build and type checks | Passed |
 | [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
 | [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |

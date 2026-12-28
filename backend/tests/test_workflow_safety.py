@@ -205,6 +205,21 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertEqual(chat.call_count, 2)
             self.assertEqual(chat.call_args.kwargs["messages"][1]["content"], prompt)
 
+    def test_tamil_correction_normalizes_markdown_without_dropping_extra_steps(self):
+        from app.agent.deliverable import compose, InvalidDeliverable
+        from tests.live_languages import CASES
+
+        prompt = CASES[1][1]
+        steps = ["தலைப்பைத் தேர்வு செய்யவும்", "படங்களைத் தயாரிக்கவும்", "ஒத்திகை செய்யவும்"]
+        reply = "தயாரிப்பு:\n" + "\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1))
+        with patch("app.agent.deliverable.offline_demo", return_value=False), patch("app.agent.deliverable.chat") as chat:
+            chat.return_value.content = reply
+            self.assertEqual(compose(prompt, [])["items"], steps)
+            for invalid in (reply + "\n4. கூடுதல் படி", reply.replace(steps[-1], steps[0])):
+                chat.return_value.content = invalid
+                with self.assertRaises(InvalidDeliverable):
+                    compose(prompt, [])
+
     def test_missing_pdf_and_wrong_count_do_not_succeed(self):
         missing = self.client.post("/tasks", data={"text": "Summarize the attached PDF."})
         self.assertEqual(missing.status_code, 422)

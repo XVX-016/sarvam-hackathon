@@ -39,6 +39,8 @@ def main():
                   and all(any(start <= ord(c) < start + 128 for c in item) for item in items))
         print(language, "PASS" if passed else "FAIL", len(items), "items", flush=True)
         if not passed:
+            print("Task status:", saved["status"], "Step status:", saved["steps"][0]["status"],
+                  "Reason:", result.get("error", "Saved result did not match language or count checks."))
             failed.append(language)
     if failed:
         sys.exit("Failed: " + ", ".join(failed))

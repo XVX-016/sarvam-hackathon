@@ -3,6 +3,7 @@ from pathlib import Path
 from app.db import store
 from app.tools import execute
 from app.agent import policy
+from app.agent.deliverable import InvalidDeliverable
 
 MAX_TURNS = policy.MAX_TURNS
 
@@ -238,7 +239,7 @@ def run_task(task_id, user_id):
                 else:
                     # block with explanation
                     res = {"error": ("Could not produce the requested result. Check the request and Sarvam configuration."
-                                     if tool == "compose_result" else str(e))}
+                                     if tool == "compose_result" and not isinstance(e, InvalidDeliverable) else str(e))}
                     results[i] = res
                     store.update_step(sid, status="blocked", result=res, attempts=attempts)
                     store.update_task_status(task_id, user_id, "blocked")
