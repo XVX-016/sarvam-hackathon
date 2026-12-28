@@ -79,6 +79,10 @@ class WorkflowCompile(BaseModel):
 class InboxTriage(BaseModel):
     emails: list[str] = Field(min_length=1, max_length=20)
 
+
+class TranslationRequest(BaseModel):
+    language: str | None = None
+
 def validate_plan(payload):
     plan = sarvam.Plan.model_validate(payload)
     if not plan.missing and not plan.draft.strip():
@@ -404,3 +408,33 @@ def speak(task_id:str, user: str = Depends(current_user)):
         return {"audio":sarvam.speak(summary,task["language"])}
     except Exception as e:
         raise service_error("Voice summary", e) from e
+
+def task_summary_text(task):
+    steps = task.get("plan", {}).get("steps", [])
+    title = task.get("plan", {}).get("title", "Untitled task")
+    return (
+        f"Task: {title}. Status: completed. "
+        f"{len(steps)} of {len(steps)} steps finished. "
+        "The approved draft was verified and exported. Nothing was sent externally."
+    )
+
+
+@APP.post("/api/tasks/{task_id}/translate")
+def translate_summary(task_id: str, request: TranslationRequest, user: str = Depends(current_user)):
+    task = get(task_id, user)
+    if task["status"] != "done":
+        raise HTTPException(409, "Finish the task before translating its summary.")
+    target = request.language or task.get("language") or "en-IN"
+    if target not in sarvam.LANGUAGES:
+        raise HTTPException(400, "Unsupported language")
+    source_text = task_summary_text(task)
+    if target == "en-IN" or not os.getenv("SARVAM_API_KEY"):
+        if not os.getenv("SARVAM_API_KEY"):
+            raise HTTPException(503, "Translation requires SARVAM_API_KEY.")
+        return {"language": target, "translated_text": source_text, "source": "english"}
+    try:
+        translated = sarvam.translate(source_text, target)
+    except Exception as e:
+        raise service_error("Translation", e) from e
+    return {"language": target, "translated_text": translated, "source": "sarvam"}
+

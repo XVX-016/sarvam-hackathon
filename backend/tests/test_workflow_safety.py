@@ -268,6 +268,49 @@ class WorkflowSafetyTests(unittest.TestCase):
             self.assertIsNone(message["To"])
             self.assertEqual(self.client.get(f"/tasks/{task_id}/summary").status_code, 404)
 
+    def test_finished_task_summary_translation_is_optional_and_keeps_draft(self):
+        client = TestClient(app, headers={"X-User-Id": "test-user-a"})
+        created = client.post("/api/tasks", json={"text": "Prepare an email", "mode": "demo"}).json()
+        task_id = created["id"]
+        path = "/api/tasks/" + task_id
+        draft = "Approved draft for translation test."
+        client.post(path + "/approve", json={"draft": draft})
+        before = client.get(path + "/artifact").content
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
+                patch("app.workflow.sarvam.translate", return_value="अनुवादित सारांश") as translate:
+            response = client.post(path + "/translate", json={"language": "hi-IN"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["translated_text"], "अनुवादित सारांश")
+            self.assertEqual(response.json()["language"], "hi-IN")
+            self.assertEqual(translate.call_args.args[1], "hi-IN")
+            self.assertEqual(client.get(path + "/artifact").content, before)
+            self.assertEqual(client.get(path).json().get("approved_draft"), draft)
+            failing = patch("app.workflow.sarvam.translate", side_effect=RuntimeError("provider detail must stay private"))
+            failing.start()
+            try:
+                self.assertEqual(client.post(path + "/translate", json={"language": "hi-IN"}).status_code, 502)
+            finally:
+                failing.stop()
+            self.assertEqual(client.get(path + "/artifact").status_code, 200)
+        with patch.dict(os.environ, {"SARVAM_API_KEY": ""}):
+            self.assertEqual(client.post(path + "/translate", json={"language": "hi-IN"}).status_code, 503)
+        self.assertEqual(client.post(path + "/translate", json={"language": "zz-ZZ"}).status_code, 400)
+        blocked = client.post("/api/tasks", json={"text": "Prepare an email", "mode": "demo"}).json()["id"]
+        self.assertEqual(client.post("/api/tasks/" + blocked + "/translate", json={"language": "hi-IN"}).status_code, 409)
+
+    def test_translate_adapter_calls_sarvam_with_explicit_model(self):
+        from types import SimpleNamespace
+        from app.sarvam import adapters
+        with patch("app.sarvam.adapters.client") as client:
+            client.return_value.text.translate.return_value = SimpleNamespace(translated_text="नमस्ते")
+            result = adapters.translate("Hello", "hi-IN", source_language_code="en-IN")
+            self.assertEqual(result, "नमस्ते")
+            call = client.return_value.text.translate.call_args
+            self.assertEqual(call.kwargs["model"], "sarvam-translate:v1")
+            self.assertEqual(call.kwargs["target_language_code"], "hi-IN")
+            self.assertEqual(call.kwargs["source_language_code"], "en-IN")
+            self.assertEqual(call.kwargs["input"], "Hello")
+
     def test_voice_briefing_serves_task_owned_audio(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

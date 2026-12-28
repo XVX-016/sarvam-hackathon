@@ -81,3 +81,23 @@ def transcribe(filename: str, data: bytes):
 def speak(text: str, language: str):
     response=client().text_to_speech.convert(text=text,language_code=language,model="bulbul:v3",speaker="shubh")
     return response.audios[0]
+
+
+def translate(text: str, target_language_code: str, source_language_code: str = "en-IN", model: str = "sarvam-translate:v1"):
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("No text to translate")
+    if len(text) > 2000:
+        text = text[:2000]
+    if target_language_code == source_language_code:
+        return text
+    response = client().text.translate(
+        input=text,
+        source_language_code=source_language_code,
+        target_language_code=target_language_code,
+        model=model,
+    )
+    translated = getattr(response, "translated_text", None)
+    if not translated or not str(translated).strip():
+        raise RuntimeError("Sarvam returned an empty translation")
+    return str(translated).strip()
