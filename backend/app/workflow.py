@@ -219,7 +219,7 @@ def resume(task_id:str, details:TaskInput, user: str = Depends(current_user)):
                 ),
             }
         else:
-            p = validate_plan(retry_once(lambda: sarvam.plan(combined, task["blocker"], task["language"])))
+            p = validate_plan(retry_once(lambda: sarvam.plan(combined, task["blocker"], task["language"], task.get("plan", {}).get("missing"))))
         previous = task.get("updated_at")
         now = datetime.now(timezone.utc).isoformat()
         task.update(input=combined, plan=p, updated_at=now,

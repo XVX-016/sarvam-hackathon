@@ -59,6 +59,8 @@ The demo verifies a draft in the mock store. **No email is sent.** Use fictional
 
 The [live golden path script](frontend/tests/live-golden-path.cjs) runs this flow five times against the live demo with fictional data.
 
+**Verified Indian languages (approved-draft flow):** Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali and Gujarati. Marathi, Punjabi and Odia produce a native draft but may keep asking for missing details, so they are not yet verified end to end.
+
 <br clear="right">
 
 ## Sarvam integrations
