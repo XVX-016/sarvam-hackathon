@@ -185,6 +185,9 @@ class WorkflowSafetyTests(unittest.TestCase):
                     self.assertEqual([s["tool"] for s in plan(request, {}, {})], ["compose_result"])
                     with self.assertRaisesRegex(ValueError, "item count"):
                         compose(request, [])
+                    schema = chat.call_args.kwargs["response_format"]["json_schema"]["schema"]
+                    items = schema["properties"]["items"]
+                    self.assertEqual((items["minItems"], items["maxItems"]), (3, 3))
 
     def test_missing_pdf_and_wrong_count_do_not_succeed(self):
         missing = self.client.post("/tasks", data={"text": "Summarize the attached PDF."})
