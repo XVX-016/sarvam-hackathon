@@ -31,7 +31,9 @@ def compose(request, evidence):
         if count is not None:
             if not 1 <= count <= 50:
                 raise ValueError("Request between 1 and 50 items.")
-            schema["properties"]["items"].update(minItems=count, maxItems=count)
+            keys = [f"step_{index + 1}" for index in range(count)]
+            schema = {"type": "object", "additionalProperties": False, "required": keys,
+                      "properties": {key: {"type": "string"} for key in keys}}
             instruction += f" Return exactly {count} distinct single-line strings, one per step. No title, numbering or introduction."
         else:
             instruction += " Use one item per step or one item for prose."
@@ -50,7 +52,14 @@ def compose(request, evidence):
                 "name": "deliverable", "strict": True, "schema": schema
             }}, max_tokens=1800)
             try:
-                items = [item.strip() for item in Deliverable.model_validate_json(response.content).items]
+                if count:
+                    fields = json.loads(response.content or "{}")
+                    if not isinstance(fields, dict) or set(fields) != set(keys):
+                        raise ValueError("Incorrect item count")
+                    output = Deliverable(items=[fields[key] for key in keys])
+                else:
+                    output = Deliverable.model_validate_json(response.content)
+                items = [item.strip() for item in output.items]
                 if count and (len(set(items)) != count or len(items) != count or
                               any(len(item.splitlines()) != 1 for item in items)):
                     raise ValueError("Incorrect item count")

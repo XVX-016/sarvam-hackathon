@@ -186,8 +186,7 @@ class WorkflowSafetyTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "item count"):
                         compose(request, [])
                     schema = chat.call_args.kwargs["response_format"]["json_schema"]["schema"]
-                    items = schema["properties"]["items"]
-                    self.assertEqual((items["minItems"], items["maxItems"]), (3, 3))
+                    self.assertEqual(schema["required"], ["step_1", "step_2", "step_3"])
 
     def test_script_mismatch_gets_one_bounded_correction(self):
         import json
@@ -198,7 +197,7 @@ class WorkflowSafetyTests(unittest.TestCase):
         prompt = CASES[0][1]
         good = ["विषय चुनें", "स्लाइड बनाएँ", "अभ्यास करें"]
         with patch("app.agent.deliverable.offline_demo", return_value=False), patch("app.agent.deliverable.chat") as chat:
-            chat.side_effect = [SimpleNamespace(content=json.dumps({"items": items}))
+            chat.side_effect = [SimpleNamespace(content=json.dumps({f"step_{i+1}": item for i, item in enumerate(items)}))
                                 for items in ([prompt, "request", "evidence"], good)]
             self.assertEqual(compose(prompt, [])["items"], good)
             self.assertEqual(chat.call_count, 2)
