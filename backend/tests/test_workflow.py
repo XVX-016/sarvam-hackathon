@@ -95,7 +95,7 @@ class Tests(unittest.TestCase):
                  "missing": ["Role requirements"]}
         with patch.dict(os.environ, {"SARVAM_API_KEY": "mock"}), \
                 patch("app.workflow.sarvam.blocker", return_value={"label": "missing_info", "probability": 0.8}),                 patch("app.workflow.sarvam.plan", return_value=draft) as planner:
-            for language in ("hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN"):
+            for language in ("hi-IN", "bn-IN", "mr-IN", "gu-IN", "pa-IN", "od-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN"):
                 with self.subTest(language=language):
                     result = client.post("/api/tasks", json={
                         "text": "Prepare my application", "language": language, "mode": "live"

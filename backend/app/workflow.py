@@ -400,7 +400,7 @@ def speak(task_id:str, user: str = Depends(current_user)):
     task=get(task_id, user)
     verified_artifact(task)
     try:
-        summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]
+        summary={"en-IN":"Your approved draft has been exported.","hi-IN":"आपका स्वीकृत मसौदा तैयार है।","bn-IN":"আপনার অনুমোদিত খসড়া রপ্তানি করা হয়েছে।","mr-IN":"तुमचा मंजूर मसुदा निर्यात झाला आहे.","gu-IN":"તમારો મંજૂર કરેલો ડ્રાફ્ટ નિકાસ થયો છે.","pa-IN":"ਤੁਹਾਡਾ ਮਨਜ਼ੂਰਸ਼ੁਦਾ ਡਰਾਫਟ ਨਿਰਯਾਤ ਕੀਤਾ ਗਿਆ ਹੈ।","od-IN":"ତୁମର ଅନୁମୋଦିତ ଡ୍ରାଫ୍ଟ ରପ୍ତାନି ହୋଇଛି।","ta-IN":"நீங்கள் ஒப்புதல் அளித்த வரைவு தயாராக உள்ளது.","te-IN":"మీరు ఆమోదించిన ముసాయిదా సిద్ధంగా ఉంది.","kn-IN":"ನೀವು ಅನುಮೋದಿಸಿದ ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.","ml-IN":"നിങ്ങൾ അംഗീകരിച്ച കരട് തയ്യാറാണ്."}[task["language"]]
         return {"audio":sarvam.speak(summary,task["language"])}
     except Exception as e:
         raise service_error("Voice summary", e) from e

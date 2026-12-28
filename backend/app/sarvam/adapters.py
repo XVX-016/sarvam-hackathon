@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 LOGGER = logging.getLogger(__name__)
 
-LANGUAGES = {"en-IN":"English", "hi-IN":"Hindi", "ta-IN":"Tamil", "te-IN":"Telugu", "kn-IN":"Kannada", "ml-IN":"Malayalam"}
+LANGUAGES = {"en-IN":"English", "hi-IN":"Hindi", "bn-IN":"Bengali", "mr-IN":"Marathi", "gu-IN":"Gujarati", "pa-IN":"Punjabi", "od-IN":"Odia", "ta-IN":"Tamil", "te-IN":"Telugu", "kn-IN":"Kannada", "ml-IN":"Malayalam"}
 
 PlanLine = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
