@@ -14,8 +14,14 @@ def event_times(start, end=None):
     try:
         start_date = date.fromisoformat(start)
     except ValueError:
-        start_time = datetime.fromisoformat(start)
-        end_time = datetime.fromisoformat(end) if end else start_time + timedelta(minutes=30)
+        # Accept ISO-8601 with a trailing 'Z' (UTC) on Python < 3.11, where
+        # datetime.fromisoformat does not parse 'Z'.
+        normalized = start.replace("Z", "+00:00") if isinstance(start, str) else start
+        start_time = datetime.fromisoformat(normalized)
+        normalized_end = end
+        if isinstance(end, str):
+            normalized_end = end.replace("Z", "+00:00")
+        end_time = datetime.fromisoformat(normalized_end) if end else start_time + timedelta(minutes=30)
         if start_time.utcoffset() is None or end_time.utcoffset() is None or end_time <= start_time:
             raise ValueError("Event times require a timezone and an end after the start")
         return {"dateTime": start_time.isoformat()}, {"dateTime": end_time.isoformat()}

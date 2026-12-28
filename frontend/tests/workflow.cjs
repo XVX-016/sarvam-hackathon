@@ -41,6 +41,7 @@ async function main() {
       await page.getByText("Verified receipt", {exact: false}).waitFor();
       assert.equal(await page.getByText("Gmail draft result").count(), 0);
       await page.getByRole("link", {name:"New task"}).click();
+      await page.waitForTimeout(1500);
       const orbit = page.locator(".orbit");
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await orbit.evaluate(svg => {
