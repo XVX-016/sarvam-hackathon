@@ -59,7 +59,11 @@ The demo verifies a draft in the mock store. **No email is sent.** Use fictional
 
 The [live golden path script](frontend/tests/live-golden-path.cjs) runs this flow five times against the live demo with fictional data.
 
-**Verified Indian languages (approved-draft flow):** Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali and Gujarati. Marathi, Punjabi and Odia produce a native draft but may keep asking for missing details, so they are not yet verified end to end.
+### Language selection and Translate
+
+Open the [live review screen](https://unstuck-ai-668w.onrender.com/), choose **Live Sarvam** and select a language. Enter a fictional request, answer any questions and review the draft. Choose **Approve & export draft**, select Hindi under **Translate summary to**, then click **Translate summary**. This translates the completion summary only.
+
+On 29 December 2026, Bengali and Gujarati drafts both reached verified export. Both summaries translated to Hindi. The Bengali draft included a Hindi greeting. Use a prompt in the selected language. In one test, an English prompt with Gujarati selected produced an English draft that incorrectly mentioned an attachment. Check all details before approval. The main Vercel chat returned English for a Bengali request, so use the review screen for language selection.
 
 <br clear="right">
 
@@ -74,6 +78,7 @@ To enable live processing, set `SARVAM_API_KEY` in the backend environment and r
 | [105B](backend/app/sarvam/llm.py) | Extracts structured requirements and helps prepare application material. |
 | [Prism](backend/app/sarvam/prism.py) | Classifies the practical blocker. Python code controls execution and approval rules. |
 | [Bulbul](backend/app/sarvam/tts.py) | Generates a spoken completion briefing. Offline mode shows a text summary. |
+| [Sarvam Translate](backend/app/sarvam/adapters.py) | Translates a completed task summary on the review screen. |
 
 **Voice input** requires a live key. On localhost or HTTPS, select **Record voice note**, allow microphone access, speak for up to 25 seconds and stop. Preview the clip, then press the arrow to submit it. Recording alone does not start transcription. You can also upload WAV, MP3, M4A, OGG, WebM or FLAC. The attachment limit is 10 MB per file.
 
@@ -146,28 +151,7 @@ Keep secrets out of Git and all `NEXT_PUBLIC_*` variables. See [.env.example](.e
 
 Deploy Render first so the Vercel rewrite has the backend URL at build time. Keep both provider keys in the host secret store, never in the repo.
 
-**Optional P1 backend features**
-
-These routes are on the review backend at `https://unstuck-ai-668w.onrender.com`. They do not appear in the Next.js demo flow.
-
-| Feature | Endpoint | Live check (26 Dec 2026) |
-| --- | --- | --- |
-| Task debt ranking | `GET /api/tasks/debt` | Works: HTTP 200, ranked by `debt_score` |
-| Meeting recording | `POST /api/tasks/{task_id}/recording` | Works: HTTP 200 for a WAV file (empty transcript for a tone); HTTP 415 for a text file |
-| Workflow compile and list | `POST /api/workflows/compile`, `GET /api/workflows` | Works: HTTP 200, stored and returned |
-| Inbox-wide triage | `POST /api/inbox/triage` | Works: HTTP 200, live Prism labels returned |
-| Security audit (experimental) | `POST /api/security/audit` | Partial: found standard phrases, but missed "Ignore all previous instructions" and "API key: value" |
-| GitHub repo and issue tools (experimental) | No HTTP endpoint | Partial: registered as tools, but no planner step or route calls them |
-
-**Experimental:** the security audit and GitHub tools are incomplete and are not part of the main demo.
-
 **Limitations:** this is a single-instance prototype. The demo uses anonymous sessions. There is no account recovery. Clearing the cookie or switching browser profiles starts a separate workspace. The Render free service sleeps after idle time and can reset its SQLite tasks and uploads on restart. Anonymous sessions are disabled outside demo mode. Email sending is unsupported. If `SARVAM_API_KEY` is set on Render, demo mode still sends task text to Sarvam and can use credits; remove the key for a fully offline demo.
-
-## Five-language demo
-
-Try **कल की टीम प्रस्तुति की तैयारी के लिए तीन कदम हिंदी में लिखें।** in the chat. The [test inputs](backend/tests/live_languages.py) include Tamil, Telugu, Kannada and Malayalam as well. All five written requests passed an initial December 28 check. Repeat runs showed inconsistent counts and scripts, so the backend now validates the script and allows one format correction. Each saved result had three distinct items containing the expected script. This check does not assess fluency.
-
-To repeat the check, run `python backend/tests/live_languages.py` from the repository root or manually dispatch **Live language check** in GitHub Actions. It uses the public deployment and can consume Sarvam credits. Regular CI tests the same prompts offline with a simulated invalid response. See [submission evidence](docs/submission-checklist.md).
 
 ## Tests and delivery
 
@@ -178,18 +162,14 @@ cd backend
 python -m unittest tests.test_workflow tests.test_workflow_safety tests.test_ownership -v
 ~~~
 
-| Local check | Result |
+### Checks on 29 December 2026
+
+| Check | Result |
 | --- | --- |
-| Backend workflow, safety and ownership suites | 40 tests passed |
-| Next.js production build and type checks | Passed |
-| [Chromium workflow](frontend/tests/workflow.cjs) at 390 and 1280 pixels | Passed microphone simulation, file intake, blocker recovery, draft download and history navigation |
-| [Chromium golden path](frontend/tests/golden-path.cjs) | 5 of 5 runs passed on localhost and on the live Render review screen: upload, plan, blocked, answer, resume, approve, done |
-| [Live demo golden path](frontend/tests/live-golden-path.cjs) on unstuck-beta.vercel.app | 5 of 5 runs passed with fictional data: example, plan, blocked, answer, resume, verified draft, download, history |
-| Live demo checks | Backend `/health`, Vercel proxy `/api/backend/health`, and both Chromium flows passed on 26 Dec 2026 |
-| GitHub Actions CI | Green on commit `46191ba` and the commits before it |
-| Live Saaras smoke test | Chromium recorded synthetic speech and the task displayed “Help me apply for a Python internship.” |
-| Public deployment check | Backend `/health`, Vercel proxy `/api/backend/health`, and `/api/health` report `demo_mode: true`; no credential values are returned |
-| P1 live endpoint check | Debt, recording, workflow compile/list, and inbox triage returned HTTP 200; security audit and GitHub tools are partial as listed above |
+| Backend workflow, safety and ownership | 44 tests passed |
+| Next.js production build | Passed |
+| [Main demo](https://unstuck-beta.vercel.app/) | Three example applications completed all ten steps. Each showed draft and calendar receipts and appeared in history. A separate Markdown upload also completed all ten steps. |
+| Downloaded email | One UTF-8 email contained the correct role, company and project. Review the text before use because Markdown formatting can remain in the email. |
 
 The [GitHub Actions workflow](.github/workflows/verify.yml) runs without provider credentials. It also exercises the [review screen](frontend/tests/golden-path.cjs) five times. Successful main builds package the source and compiled frontend as a commit-specific artifact. Packaging does not deploy the app.
 
